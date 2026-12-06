@@ -14,7 +14,7 @@
 - README 가 2026년 9월 상태에 멈춰 있었다. "Refresh 로테이션을 뺐다"(10월에 다시 넣음), "라운지 N² 는 아직 안 고쳤다"(10월에 고침), "테스트가 사실상 없다"(117개), 배포 주소 · 커밋 · 컨트롤러 · 엔티티 · 페이지 수, 실시간 서버 환경변수가 지금 코드와 달랐다.
 
 **원인(근거)** — origin/main(2026-10-20, 커밋 341개)에서 직접 셈
-- 컨트롤러 45(`@RestControllerAdvice` 1개 제외), `@Entity` 62, `@Test` 117개 · 32파일(`@TestConfiguration` · `@TestPropertySource` 13줄은 테스트가 아님), pages tsx 최상위 53.
+- 컨트롤러 45(`@RestControllerAdvice` 1개 제외), `@Entity` 62, `@Test` 117개 · 33파일(`@TestConfiguration` · `@TestPropertySource` 13줄은 테스트가 아님), pages tsx 최상위 53.
 - `realtime/src/server.ts:35` `MOVES_BROADCAST_MS = 100`, 입장권 인증(`auth.ts`), 방별 전송(`89bd39c` · `52e4ca5`).
 - 회전 이력: `5857656`(2025-10-13 도입) → `bacef85`(2026-04-01 중단) → `2e4fa65`(04-02 본문 · localStorage 예비 경로) → `64e41f2`(2026-10-11 해시 · 30초 유예 · 재사용 감지로 재도입).
 - `application-prod.properties` 의 `JWT_SECRET` 에 기본값이 있어 "전부 환경변수로만"이 사실이 아니었다.
