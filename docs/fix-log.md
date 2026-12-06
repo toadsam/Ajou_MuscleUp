@@ -32,6 +32,30 @@
 
 ---
 
+## 2026-12-06 · 리프레시 토큰 재사용 감지 — "전부 지우고 거절"이 롤백되던 문제
+
+**불편** (면접 준비 중 코드 읽다가 발견)
+- 폐기된 지 30초 넘은 리프레시 토큰이 다시 오면 "복제된 토큰"으로 보고 그 사용자의 토큰을 전부 지운 뒤 401 을 내도록 썼는데, 삭제가 DB 에 남지 않는 구조였다. 최악의 경우 진짜 주인만 로그아웃되고 공격자가 가진 새 토큰은 살아남는다.
+
+**원인(근거)**
+- `RefreshTokenService.rotate` 는 기본 `@Transactional` 이고, `deleteByUser_Id(...)` 바로 다음 줄에서 `ResponseStatusException`(RuntimeException 계열)을 던진다. Spring 기본 규칙은 RuntimeException 이면 트랜잭션을 되돌리므로 삭제도 취소된다. `noRollbackFor` 도, 삭제를 따로 커밋하는 트랜잭션도 없었다. 만료 토큰을 지우고 401 을 내는 줄도 같은 구조.
+- 기존 `RefreshTokenServiceTest` 5개는 Mockito 가짜 저장소(메모리 목록)라 트랜잭션이 없어 이 문제를 볼 수 없다.
+- **실제 DB(로컬 MySQL)로 재현했다**: 수정 한 줄을 되돌린 코드에서 새 테스트를 돌리니, 재사용을 감지해 401 을 낸 뒤에도 토큰이 `expected: <0> but was: <2>`(폐기된 이전 토큰 + 새 토큰), 만료 쪽은 `expected: <0> but was: <1>` 로 남았다.
+
+**고친 방법**
+- `service/RefreshTokenService.java` — `rotate` 를 `@Transactional(noRollbackFor = ResponseStatusException.class)` 로. 401 을 던져도 그 전에 한 삭제는 커밋된다. 다른 401(빈 토큰 · 모르는 토큰)은 쓰기 전에 던져지므로 영향 없다.
+- `test/.../service/RefreshTokenReuseDbTest.java`(새 파일) — 실제 DB 로 확인하는 테스트 2개. 테스트에 `@Transactional` 을 붙이지 않고(서비스 트랜잭션이 진짜 끝난 뒤를 봐야 함) 거절 뒤 그 사용자의 토큰 행 수가 0 인지 센다. 만든 행은 끝나고 직접 지운다.
+
+**확인한 방법**
+- 고치기 전(수정 한 줄 되돌림): `RefreshTokenReuseDbTest` 2개 실패 — 위 재현 결과.
+- 고친 뒤: `RefreshTokenReuseDbTest` 2개 통과(거절 뒤 토큰 0개, 남아 있던 새 토큰으로 다시 갱신하면 401).
+- 백엔드 전체 테스트(`SPRING_PROFILES_ACTIVE=local`, 로컬 MySQL): 34개 클래스 103개, 실패 0.
+
+**아직 못 한 것**
+- 두 재발급 요청이 정말 동시에 들어올 때의 동작(스레드 테스트)은 여전히 없다.
+- 운영(Postgres)에서는 돌려 보지 않았다. 트랜잭션 규칙은 DB 종류와 무관한 Spring 동작이라 같을 것으로 보지만 확인한 것은 로컬 MySQL 뿐.
+- 배포 전이다. 운영에는 아직 고치기 전 코드가 돈다.
+
 ## 2026-10-20 · 로그인 화면 실제 확인 + 보인 문제 세 가지 고침(자세 어깨 · 카드 말풍선 · 축하 창 띠)
 
 **불편** (사용자: "너가 이거 해볼래?" — 오늘 만든 치비 · 움직임을 로그인한 실제 화면에서 확인)

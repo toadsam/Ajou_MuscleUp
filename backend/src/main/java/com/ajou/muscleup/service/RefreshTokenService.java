@@ -69,7 +69,13 @@ public class RefreshTokenService {
         return raw;
     }
 
-    @Transactional
+    /**
+     * 거절(401)할 때도 그 전에 한 삭제는 DB 에 남아야 한다.
+     * 기본 @Transactional 은 RuntimeException 이 나오면 전부 되돌리므로, "토큰을 모두 지우고 401" 이
+     * 삭제까지 취소됐다(재사용을 감지해도 공격자의 새 토큰이 살아남음). 그래서 이 예외로는 되돌리지 않는다.
+     * 확인: RefreshTokenReuseDbTest(실제 DB).
+     */
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public Rotation rotate(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
             throw unauthorized();
