@@ -31,7 +31,7 @@
 - Docker Desktop 이 `AppData/Local/Docker/run/userAnalyticsOtlpHttp.sock`(11-13 에 남은 파일)을 못 지워 켜지지 않았다. 파일 삭제가 `del` · `fsutil` 모두 거부돼서 `run` 폴더 이름을 `run.stale-20261207` 로 바꾸고 다시 켰다(지우지는 않음).
 
 **아직 못 한 것**
-- GitHub Actions 에서는 아직 한 번도 돌려 보지 않았다(PR 을 열어야 처음 돈다).
+- GitHub Actions 첫 실행(PR #66, 실행기 `ubuntu-26.04`)은 119개 중 105개 실패. 스프링을 띄우는 테스트가 처음부터 DB 방언을 못 정했다(컨테이너 DB 에 접속 못 함). DB 를 안 쓰는 14개만 통과. Spring Boot 3.5.5 가 고른 Testcontainers 1.21.3 이 최신 Docker 엔진과 맞지 않는 것으로 보고(1.21.4 릴리스 노트: "works with recent Docker Engine changes") `ext['testcontainers.version'] = '1.21.4'` 로 올렸다. 로컬(Docker 27.3.1)에서 1.21.4 로 119개 통과(3분 17초). 실행기의 Docker 버전은 첫 로그에 없어서 확정하지 못했다 — 워크플로에 `docker version` 단계와 Gradle `testLogging`(실패 원인 전문)을 넣어 다음 실행부터 로그에 남는다.
 - 운영 PostgreSQL 의 정확한 버전은 확인하지 않고 17 로 맞췄다(벤치마크 기록이 17.4).
 - 검사가 실패해도 머지 · 배포를 막지는 않는다. 막으려면 GitHub 브랜치 보호에서 이 검사를 필수로 지정해야 한다(저장소 설정, 사용자 몫). `backend/**` 경로 조건이 있어 화면만 바뀐 PR 에서는 돌지 않으므로, 필수로 지정할 때는 이 조건을 함께 봐야 한다.
 - 로컬 개발 서버(`local` 프로필)는 여전히 MySQL 이다. 개발용 DB 까지 PostgreSQL 로 맞추는 일은 남았다.
