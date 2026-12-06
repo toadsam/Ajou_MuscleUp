@@ -1,21 +1,21 @@
 # 득근득근 MuscleUp
 
-운동 기록이 캐릭터 성장과 랭킹, 실시간 라운지로 이어지는 피트니스 커뮤니티입니다. 혼자 기획하고 만들고 배포해서 실제 회원 약 50명이 쓰고 있습니다.
+운동 기록이 캐릭터 성장과 랭킹, 실시간 라운지로 이어지는 피트니스 커뮤니티입니다. 혼자 기획하고 만들고 배포했고, 가입 회원은 55명입니다(2026-10-11 운영 API 기준).
 
 ![홈 로비. 오늘 출석 시작 버튼과 라운지 누적 입장, 오늘 출석, 3대 합계](docs/screenshots/home-lobby.webp)
 
 | | |
 |---|---|
-| 기간 | 2025.09 ~ (첫 커밋 2025-09-03, 커밋 189개) |
-| 인원 | 1명. 기획, UI, API, 인증, 배포, 운영 전부 |
-| 배포 | https://ajou-muscle-up.vercel.app (프론트 Vercel, 백엔드 Railway, PostgreSQL) |
+| 기간 | 2025.09 ~ (첫 커밋 2025-09-03, 커밋 341개 · 2026-10-20 기준) |
+| 인원 | 1명. 기획, UI, API, 인증, 배포, 운영 전부. 2026년 9월부터는 Claude Code 와 함께 개발했고 그 커밋에는 공동 작성자 표시가 있습니다([`docs/ai-workflow.md`](docs/ai-workflow.md)) |
+| 배포 | https://musclehub.co.kr (프론트 Vercel, 백엔드 Railway, PostgreSQL) |
 | 영상 | https://youtu.be/0X-BIADC1eQ |
 
 ## 주요 코드
 
-1. [`RefreshTokenService.rotate()`](backend/src/main/java/com/ajou/muscleup/service/RefreshTokenService.java#L39-L51). 교과서대로 넣었던 Refresh 토큰 로테이션을 하루 만에 걷어낸 자리입니다. 이유는 아래 "Refresh 로테이션을 뺀 이유"에 있습니다.
-2. [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md). 이 저장소가 주장하는 성능 수치 두 개를 직접 다시 잴 수 있는 스크립트와 실측표입니다. 쿼리는 700배 빨라졌는데 사용자 체감은 2배인 이유도 거기에 있습니다.
-3. [`realtime/src/server.ts`](realtime/src/server.ts). REST와 분리한 Socket.IO 라운지 서버입니다. 60ms 간격으로 돌고, 바뀐 것이 있을 때만 브로드캐스트합니다. 100명에서 성능이 꺾이는 것과 그 원인이 CPU가 아니라는 것까지 측정해 두었습니다.
+1. [`RefreshTokenService.rotate()`](backend/src/main/java/com/ajou/muscleup/service/RefreshTokenService.java). Refresh 토큰 회전입니다. 동시 재발급으로 로그아웃이 나서 한 번 멈췄다가, 30초 유예와 재사용 감지를 붙여 다시 넣었습니다. 과정은 아래 "Refresh 토큰 회전을 멈췄다가 다시 넣은 과정"에 있습니다.
+2. [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md). 이 저장소가 주장하는 성능 수치 두 개를 직접 다시 잴 수 있는 스크립트와 실측표입니다. 목록 쿼리는 700배 빨라졌는데 한 페이지의 SQL 실행 시간 합은 2배에 그친 이유도 거기에 있습니다.
+3. [`realtime/src/server.ts`](realtime/src/server.ts). REST와 분리한 Socket.IO 라운지 서버입니다. 백엔드가 서명한 입장권으로만 들어오고, 움직인 사람의 좌표만 100ms마다 방별로 보냅니다. 예전 구조(전원에게 전원 목록)가 100명에서 꺾이는 것을 측정한 기록이 아래에 있습니다.
 
 ## 주요 화면
 
@@ -26,7 +26,7 @@
 | ![캐릭터. MASTER, Stage 8, Level 85](docs/screenshots/character.webp) | ![관리자 대시보드. 행동 추적, 검수, 출석 기록, 운영 자동화](docs/screenshots/admin.webp) |
 | 운동 기록이 캐릭터로 표현됩니다. 티어, 단계, 점수는 `character_profiles` 컬럼 값 그대로입니다. 공개로 설정하면 랭킹에 오릅니다. | 관리자 화면은 조회용이 아니라 운영 콘솔입니다. 감사 로그, 신고 콘텐츠 검수, 프로그램 신청 상태, 이벤트 CMS, 예약 작업이 있습니다. |
 
-이 밖에 이메일 인증과 Google 로그인, 월간 출석 로그와 연속 출석, 크루(초대코드, 가입 승인, 챌린지), 운동 자랑 게시판, 단백질 나눔, AI 인바디 분석(이미지와 PDF)과 운동 계획, 공유 링크, 로컬과 S3 이중 업로드가 있습니다.
+이 밖에 이메일 인증과 Google 로그인, 월간 출석 로그와 연속 출석, 크루(초대코드, 가입 승인, 챌린지), 운동 자랑 게시판, 단백질 나눔, AI 인바디 분석(이미지와 PDF)과 운동 계획, 공유 링크, 로컬과 S3 이중 업로드가 있습니다. 2026년 10월에는 동아리 · 운동 모임 · 헬스장을 '짐' 한 구조로 묶고 식단 기록(음식 검색 · 바코드), 운동 기록, 러닝, 일일 퀘스트, 주간 보스를 더했습니다. 작업마다의 기록은 [`docs/fix-log.md`](docs/fix-log.md)에 있습니다.
 
 ![AI 인바디 분석. 현재와 목표 비교, 탄단지 비율, 하루 권장 섭취량](docs/screenshots/inbody.webp)
 
@@ -58,20 +58,24 @@ flowchart LR
   RT --> Room[라운지 room state]
 ```
 
-REST와 실시간을 다른 프로세스로 둔 이유가 있습니다. 라운지는 플레이어 위치, 채팅, 이모트처럼 초당 여러 번 바뀌는 상태이고, 나머지는 하루에 몇 번 바뀌는 상태입니다. 한 서버에 두면 위치 브로드캐스트가 인증, 출석, 게시판 요청과 같은 스레드 풀을 두고 경쟁합니다. 그래서 라운지 서버는 DB를 모릅니다. `lounge:join` 때 받은 프로필을 메모리의 room에 들고 있다가 `/status`로 접속자 수만 돌려줍니다.
+REST와 실시간을 다른 프로세스로 둔 이유가 있습니다. 라운지는 플레이어 위치, 채팅, 이모트처럼 초당 여러 번 바뀌는 상태이고, 나머지는 하루에 몇 번 바뀌는 상태입니다. 한 서버에 두면 위치 브로드캐스트가 인증, 출석, 게시판 요청과 같은 스레드 풀을 두고 경쟁합니다. 그래서 라운지 서버는 DB를 모릅니다. 백엔드가 서명한 입장권(`POST /api/realtime/ticket`)을 확인해 닉네임 · 레벨 · 방을 정하고, 방 상태를 메모리에 들고 있다가 `/status`로 접속자 수만 돌려줍니다. 클라이언트가 보낸 이름이나 레벨은 믿지 않습니다.
 
 | 백엔드 | 프론트 | 실시간 |
 |---|---|---|
 | Java 17, Spring Boot 3.5, Spring Security, JPA, JWT, PDFBox, AWS SDK S3 | React 19, TypeScript, Vite, TanStack Query, Tailwind, Recharts, Socket.IO client, Vite PWA | Node, TypeScript, Socket.IO 4 |
-| 컨트롤러 28개, 엔티티 32개, 마이그레이션 SQL 13개 | 페이지 36개 | 소켓 이벤트 16개 |
+| 컨트롤러 45개, 엔티티 62개, 테스트 117개 (2026-10-20 기준) | 페이지 53개 | 입장권 인증, 방별 전송 |
 
-## Refresh 로테이션을 뺀 이유
+## Refresh 토큰 회전을 멈췄다가 다시 넣은 과정
 
-Access 토큰은 짧게, Refresh 토큰은 HttpOnly 쿠키로 길게 두는 것까지는 교과서대로입니다. 1.0에서는 한 발 더 나가서, Refresh 토큰을 쓸 때마다 새 토큰으로 갈아끼우는 로테이션을 넣었습니다. 훔친 Refresh 토큰이 두 번째 사용부터 401이 되니 보안 문서에 쓰기 좋은 기법입니다.
+Access 토큰은 짧게, Refresh 토큰은 HttpOnly 쿠키로 길게 두는 것까지는 교과서대로입니다. 여기에 Refresh 토큰을 쓸 때마다 새 토큰으로 갈아끼우는 회전을 처음부터 넣었습니다(2025-10-13, [`5857656`](https://github.com/toadsam/Ajou_MuscleUp/commit/5857656)). 훔친 Refresh 토큰이 두 번째 사용부터 401이 되니 보안 문서에 쓰기 좋은 기법입니다.
 
-운영에서는 장애가 됐습니다. 홈 로비는 뜨자마자 출석 로그, 출석 요약, 캐릭터, 통계를 `Promise.all`로 동시에 부릅니다([`Home.tsx#L202`](frontend/src/pages/Home.tsx#L202)). Access 토큰이 만료된 순간이면 네 요청이 동시에 401을 받고 동시에 `/refresh`를 호출합니다. 첫 요청이 토큰을 갈아끼우면 나머지 셋은 방금 폐기된 토큰을 들고 오니 401이 됩니다. 사용자 입장에서는 아무 이유 없이 로그아웃되는 것입니다.
+운영에서는 장애가 됐습니다. 같은 토큰을 든 재발급 요청 두 개가 거의 동시에 오면, 먼저 온 쪽이 토큰을 갈아끼우고 늦은 쪽은 방금 폐기된 토큰을 들고 와 401이 됩니다. 사용자 입장에서는 아무 이유 없이 로그아웃되는 것입니다. 클라이언트에는 재발급을 한 번으로 묶는 장치가 이미 있었지만(fetch 래퍼의 `refreshPromise`, axios의 `refreshing` 플래그) 둘은 서로 다른 변수였고, 앱 시작 때의 재발급과 홈 화면의 직접 재발급은 그 장치를 거치지 않았습니다. 탭이 여러 개면 탭마다 따로입니다. 실제 로그아웃이 이 중 어느 경로였는지는 기록을 남기지 못했습니다.
 
-2026-04-01에 넣었고([`72b38fa`](https://github.com/toadsam/Ajou_MuscleUp/commit/72b38fa)) 같은 날 걷어냈습니다([`bacef85`](https://github.com/toadsam/Ajou_MuscleUp/commit/bacef85)). 서버는 Refresh 토큰을 그대로 유지하고, 대신 클라이언트가 재발급 요청을 한 번만 보내게 했습니다. fetch 래퍼는 `refreshPromise` 하나를 공유하고([`installFetchAuth.ts#L101`](frontend/src/lib/installFetchAuth.ts#L101)), axios 쪽은 `refreshing` 플래그와 대기열로 같은 일을 합니다([`api.ts#L47`](frontend/src/lib/api.ts#L47)). 재사용 탐지는 포기했지만 Refresh 토큰은 여전히 서버 저장소에서 폐기되고 만료됩니다.
+2026-04-01에 서버가 회전을 멈추고 같은 토큰을 돌려주게 했습니다([`bacef85`](https://github.com/toadsam/Ajou_MuscleUp/commit/bacef85)). 로그아웃은 멎었지만 재사용 감지를 잃었습니다. 다음 날에는 Refresh 토큰을 응답 본문과 localStorage로도 주고받는 예비 경로까지 넣어([`2e4fa65`](https://github.com/toadsam/Ajou_MuscleUp/commit/2e4fa65)) 보안으로는 뒷걸음이었고, 이 상태가 여섯 달 갔습니다.
+
+2026-10-11에 다시 넣었습니다([`64e41f2`](https://github.com/toadsam/Ajou_MuscleUp/commit/64e41f2)). 토큰은 무작위 256비트 값이고 DB에는 SHA-256 해시만 저장하며 HttpOnly 쿠키로만 오갑니다. 쓸 때마다 새 토큰을 주되, 폐기 직후 30초 동안은 같은 이전 토큰으로 다시 와도 방금 만든 새 토큰을 돌려줍니다. 30초가 지난 뒤 폐기된 토큰이 오면 재사용으로 보고 그 사용자의 토큰을 모두 지웁니다.
+
+남은 것도 적어 둡니다. '모두 지우기'는 지운 직후 같은 트랜잭션에서 401 예외를 던져 삭제가 롤백되는 결함이 있었고, 2026-12-06에 실제 DB 테스트로 재현해 고쳤습니다([#64](https://github.com/toadsam/Ajou_MuscleUp/pull/64)). 두 요청이 정말 동시에 들어오는 경우의 테스트는 아직 없고, 30초라는 값은 측정으로 정한 것이 아닙니다. Access 토큰은 아직 localStorage에도 저장됩니다.
 
 동시성을 먼저 확인하고 나서 보안 기법을 골라야 한다는 것을 배웠습니다.
 
@@ -79,7 +83,7 @@ Access 토큰은 짧게, Refresh 토큰은 HttpOnly 쿠키로 길게 두는 것�
 
 재현 절차와 주의할 점, 원본 수치는 전부 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)에 있습니다. 여기에는 결론만 적습니다.
 
-### 목록 4개에 인덱스 추가. 쿼리는 700배, 사용자 체감은 2배
+### 목록 4개에 인덱스 추가. 쿼리는 700배, 한 페이지의 SQL 시간은 2배
 
 자랑방, 공개 랭킹, 공유 인증 관리, 프로그램 신청 목록은 전부 `Pageable`인데 정렬 컬럼에 인덱스가 없었습니다. 회원이 50명이라 아무 화면도 느리지 않았지만, 문제가 생기기 전에 확인하려고 표당 20만 행을 넣고 측정했습니다.
 
@@ -92,9 +96,9 @@ Access 토큰은 짧게, Refresh 토큰은 HttpOnly 쿠키로 길게 두는 것�
 
 (PostgreSQL 17.4, 표당 20만 행, 7회 중앙값, 2026-09-02)
 
-목록 쿼리는 700~2500배 빨라졌는데 `Page<T>`가 같이 실행하는 `count`는 그대로입니다. 그래서 한 페이지 응답은 117ms에서 57ms로 2배 빨라지는 데 그쳤습니다. 이제 페이지 시간의 99.9%가 count이고, 다음 병목은 정렬이 아니라 카운트입니다. 인덱스 4개가 차지하는 디스크 21MB(표 239MB)도 같이 적었습니다. 한 번은 인덱스를 넣었더니 count가 2.6배 느려진 적이 있는데, `VACUUM`을 빼먹어서 visibility map이 없었고 `Index Only Scan`이 힙을 다시 읽은 것이었습니다. 이 경우도 문서에 있습니다.
+목록 쿼리는 700~2500배 빨라졌는데 `Page<T>`가 같이 실행하는 `count`는 그대로입니다. 그래서 한 페이지에 드는 SQL 실행 시간 합은 117ms에서 57ms로 2배 빨라지는 데 그쳤습니다. HTTP 응답이나 화면에서 잰 값이 아니라 `EXPLAIN ANALYZE`의 실행 시간입니다. 이제 그 시간의 대부분이 count 쪽이고 다음 병목은 정렬이 아니라 카운트입니다. 다만 count 계획에는 병렬 워커를 띄우는 시간이 섞였을 수 있어, 정확한 비율은 병렬을 끄고 다시 재야 합니다. 자랑방 목록은 2026년 10월에 조건이 많은 피드 쿼리로 바뀌었으므로 이 표는 9월의 단순 목록 쿼리 기준입니다. 인덱스 4개가 차지하는 디스크 21MB(표 239MB)도 같이 적었습니다. 한 번은 인덱스를 넣었더니 count가 2.6배 느려진 적이 있는데, `VACUUM`을 빼먹어서 visibility map이 없었고 `Index Only Scan`이 힙을 다시 읽은 것이었습니다. 이 경우도 문서에 있습니다.
 
-### 라운지 동시접속. 100명에서 꺾이고 원인은 CPU가 아님
+### 라운지 동시접속. 2026년 9월 구조는 100명에서 꺾임
 
 앱이 이미 가진 `ping:check` 왕복으로 25명부터 300명까지 올리며 측정했습니다.
 
@@ -107,7 +111,9 @@ Access 토큰은 짧게, Refresh 토큰은 HttpOnly 쿠키로 길게 두는 것�
 
 (서버 한 대, 루프백, 16초 × 3회 중앙값, 2026-09-02)
 
-설계 주기가 60ms라서 p95가 그 근처를 넘으면 체감이 깨집니다. 50명까지는 여유가 있고, 100명에서 이미 넘고, 300명에서는 사실상 동작하지 않습니다. 1인당 바이트는 795로 고정인데 서버 송신량만 140배 뛴 것이 핵심입니다. 매 틱마다 전원에게 전원 목록을 보내니 전송량이 N²으로 커집니다. 무너질 때 CPU가 18.9%밖에 안 되는 것이 그 증거입니다. 연산이 막힌 것이 아니라 전송이 밀리는 것이라 서버를 늘려도 해결되지 않습니다. 고칠 곳은 페이로드입니다(변경분만 보내기, 관심 영역 제한). 아직 안 고쳤고, 회원 50명 규모에서 먼저 고칠 일은 아니라고 판단했습니다.
+당시 설계 주기가 60ms라서 p95가 그 근처를 넘으면 체감이 깨집니다. 50명까지는 여유가 있고, 100명에서 이미 넘고, 300명에서는 사실상 동작하지 않았습니다. 1인당 바이트는 795로 고정인데 서버 송신량만 140배 뛴 것이 핵심입니다. 바뀐 것이 있을 때마다 전원에게 전원 목록을 보내니 전송량이 N²으로 커졌습니다. 무너질 때 서버 CPU는 코어 하나를 100%로 본 기준으로 18.9%였습니다. 다만 부하를 만드는 클라이언트가 같은 컴퓨터에서 돌았고 이벤트 루프 지연은 재지 않아서, 어느 자원이 먼저 막혔는지는 단정하지 않습니다.
+
+고칠 곳은 페이로드였습니다. 2026-10-11에 움직인 사람의 좌표만 100ms마다 보내게 하고([`89bd39c`](https://github.com/toadsam/Ajou_MuscleUp/commit/89bd39c)) 방별로 나눠 보내게 했습니다([`52e4ca5`](https://github.com/toadsam/Ajou_MuscleUp/commit/52e4ca5)). 전체 목록은 입장 · 퇴장 · 프로필 변경 때만 보냅니다. 고친 뒤 같은 측정을 다시 하지 않았기 때문에 위 표는 고치기 전 수치이고, 지금 몇 명까지 되는지는 모릅니다.
 
 ## 배포 중 겪은 문제
 
@@ -115,14 +121,17 @@ Access 토큰은 짧게, Refresh 토큰은 HttpOnly 쿠키로 길게 두는 것�
 
 - 인증서를 발급했는데 CloudFront가 못 고르는 문제. CloudFront는 us-east-1 인증서만 봅니다. 다른 리전에서 발급하면 잘못됐다는 표시 없이 그냥 목록에 안 나옵니다.
 - 배포했는데 옛 화면이 나오고, 사람마다 다르게 보이는 문제. 엣지마다 캐시가 달랐습니다. Invalidation(`/*`)을 배포 절차에 넣었습니다.
-- 키 하나가 없어서 서버가 아예 안 뜨는 문제. 로컬과 운영 설정이 한 파일에 섞여 있었습니다. prod 프로파일을 분리하고 값은 전부 `${ENV_VAR}`로만 받게 했습니다. CORS 허용 목록도 같은 이유로 코드에서 빼서 `cors.allowed-origins` 설정으로 옮겼습니다. 프론트와 API 도메인이 갈리면서 `setAllowCredentials(true)` 없이는 쿠키가 안 실리는 것도 이때 알았습니다.
+- 키 하나가 없어서 서버가 아예 안 뜨는 문제. 로컬과 운영 설정이 한 파일에 섞여 있었습니다. prod 프로파일을 분리하고 값을 `${ENV_VAR}`로 받게 했습니다(JWT 비밀값에는 아직 기본값이 남아 있습니다. 남은 과제 참고). CORS 허용 목록도 같은 이유로 코드에서 빼서 `cors.allowed-origins` 설정으로 옮겼습니다. 프론트와 API 도메인이 갈리면 `setAllowCredentials(true)`와 정확한 출처 목록이 함께 있어야 쿠키가 실립니다.
 
 ## 남은 과제
 
 - 피드백 네 번째 항목인 AI 응답 속도. 스트리밍과 캐싱을 아직 안 했습니다.
 - 페이지네이션의 count. 커서 방식이나 근사 카운트로 바꿔야 합니다.
-- 라운지 브로드캐스트가 N²입니다. 델타 전송으로 바꿔야 100명을 넘길 수 있습니다.
-- 자동화된 테스트가 사실상 없습니다. `backend/src/test`에는 컨텍스트 로드 하나와 AI 인바디 품질 하네스뿐입니다. 품질은 [`docs/inbody-quality-playbook.md`](docs/inbody-quality-playbook.md)의 8개 케이스를 손으로 돌려 봤습니다.
+- 라운지 전송을 변경분만 보내게 바꾼 뒤의 부하 측정을 아직 안 했습니다. 모두가 움직이면 같은 방 안에서는 여전히 N²입니다.
+- 백엔드 테스트는 117개(2026-10-20 기준)가 있지만 배포 빌드가 테스트를 건너뛰고 CI가 없습니다. 테스트 DB는 로컬 MySQL이고 운영은 PostgreSQL이라 종류도 다릅니다. 프론트와 실시간 서버에는 테스트가 없습니다. AI 인바디 품질은 [`docs/inbody-quality-playbook.md`](docs/inbody-quality-playbook.md)의 8개 케이스로 봅니다.
+- 점수 · 주간 보스처럼 읽고 더해 저장하는 곳에 잠금이나 버전 칼럼이 없습니다. 동시 요청을 보는 테스트도 없습니다.
+- 운영 DB 구조를 `ddl-auto=update`가 바꿉니다. Flyway는 데이터 이전에만 씁니다.
+- 운영 설정의 JWT 비밀값에 기본값이 남아 있습니다. 환경변수가 없으면 서버가 뜨지 않게 해야 합니다. Access 토큰을 localStorage에서 빼는 일도 남았습니다.
 - 초기 커밋 메시지가 성의 없습니다. 혼자 빠르게 개발하던 시기의 흔적이고, 2026년 8월부터는 무엇을 왜 바꿨는지 적고 있습니다.
 
 ## 실행하기
@@ -151,7 +160,7 @@ app.cookie.same-site=Lax
 cd backend && ./gradlew bootRun        # Windows: .\gradlew.bat bootRun
 ```
 
-**실시간 서버.** `PORT`(기본 4001)와 `ORIGIN`(기본 http://localhost:5173)만 봅니다.
+**실시간 서버.** `PORT`(기본 4001), `ORIGIN`(기본 http://localhost:5173), `REALTIME_TICKET_SECRET`(백엔드와 같은 값, 32자 이상)을 봅니다. 로컬은 개발용 값으로 자동 동작합니다.
 
 ```bash
 cd realtime && npm install && npm run dev
@@ -163,7 +172,7 @@ cd realtime && npm install && npm run dev
 cd frontend && npm install && npm run dev
 ```
 
-운영 프로파일(`application-prod.properties`)은 DB, 메일, OpenAI, Google, JWT, S3 값을 전부 환경변수로만 받습니다. 벤치마크는 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) 절차대로 하되, 운영 DB에서는 돌리지 않습니다.
+운영 프로파일(`application-prod.properties`)은 DB, 메일, OpenAI, Google, S3 값을 환경변수로만 받습니다. JWT 비밀값은 환경변수가 없으면 저장소에 적힌 기본값으로 떨어지므로 운영에서는 반드시 `JWT_SECRET`을 넣어야 합니다. 벤치마크는 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) 절차대로 하되, 운영 DB에서는 돌리지 않습니다.
 
 </details>
 
@@ -171,10 +180,10 @@ cd frontend && npm install && npm run dev
 <summary>폴더</summary>
 
 ```text
-backend/   Spring Boot. config(Security, JWT, CORS), controller, service, entity, repository, sql(마이그레이션, bench)
-frontend/  React. pages(36), components, lib(api.ts, installFetchAuth.ts), services, layouts
-realtime/  Socket.IO. server.ts(이벤트, 60ms 틱), rooms.ts(room state), bench(부하 스크립트)
-docs/      BENCHMARKS.md, inbody-quality-playbook.md, 홈페이지 마스터 문서, screenshots
+backend/   Spring Boot. config(Security, JWT, CORS), controller, service, entity, repository, sql(수동 SQL, bench), resources/db/migration(Flyway 데이터 이전)
+frontend/  React. pages(53), components, lib(api.ts, installFetchAuth.ts), services, layouts
+realtime/  Socket.IO. server.ts(이벤트, 100ms 위치 전송), auth.ts(입장권 확인), rooms.ts(room state), bench(부하 스크립트)
+docs/      fix-log.md(수정 기록), fixes/(작업별 세부 기록), BENCHMARKS.md, ai-workflow.md, inbody-quality-playbook.md, 홈페이지 마스터 문서, screenshots
 ```
 
 </details>
