@@ -8,6 +8,36 @@
 
 ---
 
+## 2026-12-07 · 백엔드 테스트를 PostgreSQL(Testcontainers)로, GitHub Actions 에서 자동 실행
+
+**불편**
+- 백엔드 테스트 119개가 이 PC 의 MySQL 에서만 돌았다. 운영은 PostgreSQL 이라 테스트가 운영 DB 를 대표하지 못했고(enum 제약처럼 한쪽에서만 생기는 문제), DB 가 없는 CI 에서는 돌 수 없어 자동 검사가 없었다. PR 에 붙는 검사는 Vercel 두 개뿐이었다.
+- 이 PC 의 `SPRING_PROFILES_ACTIVE=mysql` 이 테스트의 `spring.profiles.active=test` 를 덮어써서, 그동안 로컬 테스트는 실제로는 `local` 설정(`cmd //c set ...=local`)으로 돌고 있었다. `application-test.properties` 는 CI 에서만 쓰였을 설정이다.
+
+**원인(근거)**
+- `application-test.properties` 가 `jdbc:mysql://localhost:3306` 고정(비밀번호까지 적혀 있었다).
+- 환경변수가 프로퍼티 파일보다 우선한다(스프링 설정 우선순위).
+- `.github/workflows` 없음, `backend/nixpacks.toml` 은 `bootJar -x test`.
+
+**고친 방법** (브랜치 `ci/testcontainers`)
+- `backend/build.gradle`: `testImplementation 'org.testcontainers:postgresql'`(버전은 Spring Boot 가 관리, 1.21.3). 테스트 JVM 에 `environment 'SPRING_PROFILES_ACTIVE', 'test'` — PC 환경변수와 상관없이 같은 설정으로 돈다.
+- `application-test.properties`: DB 주소를 `jdbc:tc:postgresql:17-alpine:///muscleup?TC_DAEMON=true`(Testcontainers 가 Docker 로 PostgreSQL 을 띄움)로, MySQL 방언 · 계정 · 비밀번호 줄 삭제. 접속 풀 `maximum-pool-size=3`, `minimum-idle=1`.
+- `.github/workflows/backend-test.yml`(새 파일): `backend/**` 가 바뀐 PR 과 main push 에서 JDK 17 로 `./gradlew test`. 실패하면 테스트 리포트를 올린다.
+- `CLAUDE.md`: "백엔드 테스트는 local 프로필로" 함정을 "Docker 를 켜고 그냥 돌린다"로 바꿈.
+
+**확인한 방법**
+- 첫 실행: 119개 중 40개 실패. 전부 스프링 컨텍스트를 못 띄운 것이었고 원인은 `FATAL: sorry, too many clients already` — 컨텍스트마다 접속 10개(Hikari 기본)를 붙잡아 11번째 컨텍스트에서 PostgreSQL 기본 한도 100 을 넘었다(MySQL 기본 한도는 151 이라 드러나지 않았다). 실제로 돈 79개는 모두 통과.
+- 풀을 3개로 줄인 뒤: **119개 전부 통과, 2분 20초**(PC 환경변수 `mysql` 그대로). 로그로 프로필 `test`, `Database version: 17.12`, 데이터 이전 `(postgresql)`, MySQL 언급 0 을 확인.
+- Docker Desktop 이 `AppData/Local/Docker/run/userAnalyticsOtlpHttp.sock`(11-13 에 남은 파일)을 못 지워 켜지지 않았다. 파일 삭제가 `del` · `fsutil` 모두 거부돼서 `run` 폴더 이름을 `run.stale-20261207` 로 바꾸고 다시 켰다(지우지는 않음).
+
+**아직 못 한 것**
+- GitHub Actions 에서는 아직 한 번도 돌려 보지 않았다(PR 을 열어야 처음 돈다).
+- 운영 PostgreSQL 의 정확한 버전은 확인하지 않고 17 로 맞췄다(벤치마크 기록이 17.4).
+- 검사가 실패해도 머지 · 배포를 막지는 않는다. 막으려면 GitHub 브랜치 보호에서 이 검사를 필수로 지정해야 한다(저장소 설정, 사용자 몫). `backend/**` 경로 조건이 있어 화면만 바뀐 PR 에서는 돌지 않으므로, 필수로 지정할 때는 이 조건을 함께 봐야 한다.
+- 로컬 개발 서버(`local` 프로필)는 여전히 MySQL 이다. 개발용 DB 까지 PostgreSQL 로 맞추는 일은 남았다.
+
+---
+
 ## 2026-12-06 · README 낡은 문장 정리 — 동작 변경 없음
 
 **불편** (면접 준비 중 README 와 코드를 대조하다 발견)

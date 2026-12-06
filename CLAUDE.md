@@ -5,7 +5,7 @@
 
 ```text
 frontend/  React 19 + Vite + Tailwind 3 (TypeScript)
-backend/   Spring Boot 3.5 (Java 17) — 로컬 MySQL, 운영 Postgres(ddl-auto=update)
+backend/   Spring Boot 3.5 (Java 17) — 로컬 MySQL, 테스트 · 운영 Postgres(ddl-auto=update)
 realtime/  Socket.IO 라운지 서버
 docs/      fix-log.md(수정 요약) · fixes/(코드 단위 세부 기록) · screenshots · 설계 문서
 scripts/   verify.sh(검증)
@@ -80,8 +80,9 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/ping
 
 ## 4. 알려진 함정
 
-- **백엔드 테스트도 `local` 프로필로 돌린다**: `cmd //c "set SPRING_PROFILES_ACTIVE=local&& backend\gradlew.bat -p backend test"`.
-  그냥 돌리면 이 PC 의 `mysql` 프로필 때문에 `contextLoads` 가 DataSource 오류로 실패한다.
+- **백엔드 테스트는 Docker 를 켜고 돌린다**: `backend\gradlew.bat -p backend test`. 테스트 DB 는 Testcontainers 가 띄우는 PostgreSQL(운영과 같은 종류)이고,
+  `build.gradle` 이 테스트 JVM 의 프로필을 `test` 로 고정해서 이 PC 의 `SPRING_PROFILES_ACTIVE`(mysql/local)에 영향받지 않는다. 같은 테스트가 GitHub Actions(`.github/workflows/backend-test.yml`)에서도 돈다.
+  Docker Desktop 이 `AppData\Local\Docker\run` 의 `.sock` 파일을 못 지운다며 멈추면, 끄고 `run` 폴더 이름을 바꾼 뒤 다시 켠다(공장 초기화는 누르지 않는다).
 - **소셜 로그인은 `SocialLoginService` 로만 사용자를 찾는다**(공급자 · 회원 번호 → 인증된 이메일 → 새 가입). 이메일 없는 가입은 `…@users.musclehub.invalid`(`emailPlaceholder`) — 메일을 보내지 말고 화면엔 `lib/displayEmail.ts` 로. 카카오는 `KAKAO_*`(서버) · `VITE_KAKAO_REST_KEY`(화면)가 있어야 켜진다.
 - **로그인 유지(리프레시) 토큰은 httpOnly 쿠키로만** 오간다. 프론트에서 `refreshToken` 을 저장 · 전송하지 않는다.
 - **실시간 서버는 입장권으로만 들어간다**: 백엔드 `POST /api/realtime/ticket` → 실시간 서버가 서명 확인.
