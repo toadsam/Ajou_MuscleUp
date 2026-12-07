@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | 기간 | 2025.09 ~ (첫 커밋 2025-09-03, 커밋 341개 · 2026-10-20 기준) |
-| 인원 | 1명. 기획, UI, API, 인증, 배포, 운영 전부. 2026년 9월부터는 Claude Code 와 함께 개발했고 그 커밋에는 공동 작성자 표시가 있습니다([`docs/ai-workflow.md`](docs/ai-workflow.md)) |
+| 인원 | 1명. 기획, UI, API, 인증, 배포, 운영 전부. 2026년 9월부터는 구현에 Claude Code 를 쓰고, 방향 · 설계 판단 · merge · 운영 확인은 직접 했습니다. AI 가 따를 작업 규칙과 자동 검증 장치를 어떻게 만들었는지는 [`docs/ai-workflow.md`](docs/ai-workflow.md)에 있습니다. |
 | 배포 | https://musclehub.co.kr (프론트 Vercel, 백엔드 Railway, PostgreSQL) |
 | 영상 | https://youtu.be/0X-BIADC1eQ |
 
