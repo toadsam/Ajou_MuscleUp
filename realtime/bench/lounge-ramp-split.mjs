@@ -40,6 +40,9 @@ const SECONDS = Number(arg("seconds", "16"));
 const REPEATS = Number(arg("repeats", "3"));
 const SERVER_PID = arg("pid", "");
 const OUT = arg("out", "bench/results/lounge-split.csv");
+// --move-ms 를 주면 각자 그 간격으로, 서로 다른 박자로 움직인다(실제 화면은 100ms 에 한 번 보낸다 — frontend plaza.ts emitMove).
+// 안 주면 예전처럼 전원이 0.2초마다 한꺼번에 움직인다(2026-12-12 표와 같은 조건).
+const MOVE_MS = Number(arg("move-ms", "0"));
 
 // ── 실제 화면이 보내는 것과 같은 모양의 join 페이로드 ───────────────────────
 // growthParams 19개를 반드시 채운다. 페이로드가 커지는 주된 이유가 이것이고,
@@ -130,6 +133,10 @@ async function runStep(count) {
   let measuring = false, lastListSize = 0;
   const join = { lists: 0, bytes: 0 };
   const win = { moves: 0, moveBytes: 0, moveEntries: 0, lists: 0, listBytes: 0 };
+  // 탐침: 1번 접속자가 보낸 이동이 0번 접속자에게 도착하기까지 걸린 시간.
+  // 서버는 한 묶음에 그 사람의 마지막 위치만 싣는다. 그래서 "그 묶음을 기다리던 이동 중 가장 먼저 보낸 것"부터 잰다
+  // (마지막 것부터 재면 방금 보낸 것만 세게 되어 실제보다 좋게 나온다).
+  const probePending = []; const probeDelays = []; let probeSeen = 0;
   const tJoin0 = Date.now();
   await new Promise((resolve, reject) => {
     let ready = 0, failed = 0;
@@ -148,6 +155,13 @@ async function runStep(count) {
           if (!measuring) return;
           win.moves += 1; win.moveBytes += Buffer.byteLength(JSON.stringify(payload));
           win.moveEntries += payload && payload.moves ? payload.moves.length : 0;
+          const probeId = sockets[1] && sockets[1].id;
+          for (const m of (payload && payload.moves) || []) {
+            if (m.socketId !== probeId) continue;
+            probeSeen += 1;
+            const k = probePending.findIndex((q) => q.key === m.x + "," + m.y);
+            if (k >= 0) { probeDelays.push(Date.now() - probePending[0].t); probePending.splice(0, k + 1); }
+          }
         });
       }
       s.on("ping:result", (res) => { if (measuring && res && Number.isFinite(res.clientTs)) rtts.push(Date.now() - res.clientTs); });
@@ -162,10 +176,21 @@ async function runStep(count) {
 
   const before = await sampleProcess(SERVER_PID);
   const t0 = Date.now(); measuring = true;
-  const moveTimer = setInterval(() => { for (const s of sockets) s.emit("player:move", { x: Math.random() * (MAP.width - 80) + 40, y: Math.random() * (MAP.height - 80) + 40 }); }, 200);
+  const randomSpot = () => ({ x: Math.floor(Math.random() * (MAP.width - 80)) + 40, y: Math.floor(Math.random() * (MAP.height - 80)) + 40 });
+  const sendMove = (s, i) => {
+    const spot = MOVE_MS ? randomSpot() : { x: Math.random() * (MAP.width - 80) + 40, y: Math.random() * (MAP.height - 80) + 40 };
+    if (i === 1 && MOVE_MS) probePending.push({ key: spot.x + "," + spot.y, t: Date.now() });
+    s.emit("player:move", spot);
+  };
+  const moveTimers = [];
+  if (MOVE_MS) {
+    sockets.forEach((s, i) => moveTimers.push(setTimeout(() => { sendMove(s, i); moveTimers.push(setInterval(() => sendMove(s, i), MOVE_MS)); }, Math.random() * MOVE_MS)));
+  } else {
+    moveTimers.push(setInterval(() => sockets.forEach(sendMove), 200));
+  }
   const pingTimer = setInterval(() => { for (const s of sockets) s.emit("ping:check", { clientTs: Date.now() }); }, 500);
   await new Promise((r) => setTimeout(r, SECONDS * 1000));
-  clearInterval(moveTimer); clearInterval(pingTimer);
+  for (const tm of moveTimers) { clearInterval(tm); clearTimeout(tm); } clearInterval(pingTimer);
   await new Promise((r) => setTimeout(r, 300));
   measuring = false;
   const elapsed = (Date.now() - t0) / 1000;
@@ -181,6 +206,10 @@ async function runStep(count) {
     bytesPerEntry: win.moveEntries ? win.moveBytes / win.moveEntries : NaN,
     moveKBsClient: win.moveBytes / elapsed / 1024, moveMBsServer: (win.moveBytes / elapsed) * count / 1048576,
     listsInWindow: win.lists,
+    entriesPerSec: win.moveEntries / elapsed,
+    probeUpdatesPerSec: MOVE_MS ? probeSeen / elapsed : NaN,
+    probeDelayP50: percentile([...probeDelays].sort((a, b) => a - b), 0.5),
+    probeDelayP95: percentile([...probeDelays].sort((a, b) => a - b), 0.95),
     cpuPct: before && after ? ((after.cpuSec - before.cpuSec) / elapsed) * 100 : null,
     rssMB: after ? after.rss / 1048576 : null,
   };
@@ -204,6 +233,11 @@ for (const count of STEPS) {
 console.log("");
 console.log("// [움직임 구간]  명    p50     p95  moves/s  한번에 몇명  1명당B   1인수신     서버송신  그동안 전체목록    CPU     RSS");
 for (const r of rows) console.log("  " + String(r.count).padStart(14) + (f1(r.p50) + "ms").padStart(9) + (f1(r.p95) + "ms").padStart(8) + f1(r.movesPerSec).padStart(9) + f1(r.entriesPerMove).padStart(13) + f1(r.bytesPerEntry).padStart(8) + (f1(r.moveKBsClient) + "KB/s").padStart(11) + (f1(r.moveMBsServer) + "MB/s").padStart(11) + (String(r.listsInWindow) + "번").padStart(12) + (f1(r.cpuPct) + "%").padStart(10) + (f1(r.rssMB) + "MB").padStart(9));
+if (MOVE_MS) {
+  console.log("");
+  console.log("// [간격 실험 · 각자 " + MOVE_MS + "ms 마다 이동]  명  묶음/s  한사람 갱신/s  도착지연 p50  도착지연 p95   1인수신     서버송신   ping p95    CPU");
+  for (const r of rows) console.log("  " + String(r.count).padStart(31) + f1(r.movesPerSec).padStart(8) + f1(r.probeUpdatesPerSec).padStart(14) + (f1(r.probeDelayP50) + "ms").padStart(13) + (f1(r.probeDelayP95) + "ms").padStart(13) + (f1(r.moveKBsClient) + "KB/s").padStart(11) + (f1(r.moveMBsServer) + "MB/s").padStart(11) + (f1(r.p95) + "ms").padStart(9) + (f1(r.cpuPct) + "%").padStart(8));
+}
 console.log("");
 console.log("// [입장 몰림]    명  걸린시간  전원입장  한명이 받은 목록  한명이 받은 양  서버가 보낸 양(×명)");
 for (const r of rows) console.log("  " + String(r.count).padStart(14) + (f1(r.joinSec) + "초").padStart(9) + (r.settled >= 1 ? "예" : "아니오").padStart(8) + (String(Math.round(r.joinLists)) + "번").padStart(15) + (f1(r.joinMBperClient) + "MB").padStart(15) + (f1(r.joinMBserver) + "MB").padStart(16));
