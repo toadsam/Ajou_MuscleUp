@@ -33,6 +33,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * - 동시에 여러 탭이 갱신해도 로그아웃되지 않도록, 폐기 직후 GRACE_SECONDS 동안은 같은 이전 토큰으로
  *   다시 오면 방금 만든 새 토큰을 그대로 돌려준다.
  * - 유예 시간이 지난 뒤 폐기된 토큰이 다시 오면 탈취로 보고 그 사용자의 토큰을 모두 지운다.
+ * - 회전할 때는 토큰 행을 잠그고 읽는다. 잠그지 않으면 정말 같은 순간에 온 요청들이 모두 "아직 폐기 안 됨"으로
+ *   읽고 새 토큰을 하나씩 따로 만든다(RefreshTokenConcurrencyDbTest 로 확인: 동시 2개 → 살아 있는 토큰 2개).
  */
 @Slf4j
 @Service
@@ -81,7 +83,8 @@ public class RefreshTokenService {
             throw unauthorized();
         }
         String hash = hash(rawToken);
-        RefreshToken current = findByRaw(rawToken, hash).orElseThrow(this::unauthorized);
+        // 잠그고 읽는다: 같은 토큰의 다른 요청은 이 줄에서 기다렸다가 아래 "이미 폐기됨" 갈래(유예)로 간다.
+        RefreshToken current = findByRawForUpdate(rawToken, hash).orElseThrow(this::unauthorized);
         LocalDateTime now = LocalDateTime.now();
 
         if (current.getExpiresAt() == null || current.getExpiresAt().isBefore(now)) {
@@ -159,6 +162,16 @@ public class RefreshTokenService {
         // 이번 변경 전에 발급된 행(원문 JWT 저장). 첫 갱신 때 해시 행으로 바뀐다.
         if (raw.length() <= 512) {
             return refreshTokenRepository.findByToken(raw);
+        }
+        return Optional.empty();
+    }
+
+    /** findByRaw 와 같지만 찾은 행을 잠근다(rotate 전용). */
+    private Optional<RefreshToken> findByRawForUpdate(String raw, String hash) {
+        Optional<RefreshToken> found = refreshTokenRepository.findWithLockByToken(hash);
+        if (found.isPresent()) return found;
+        if (raw.length() <= 512) {
+            return refreshTokenRepository.findWithLockByToken(raw);
         }
         return Optional.empty();
     }
