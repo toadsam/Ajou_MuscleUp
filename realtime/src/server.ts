@@ -31,8 +31,15 @@ const ALLOWED_ORIGINS = ORIGIN.split(",").map((origin) => origin.trim()).filter(
 
 /** max size of one incoming socket.io message (default is 1MB). Voice chunks are ~2KB. */
 const MAX_HTTP_BUFFER_SIZE = 48 * 1024;
-/** positions are batched and only changed players are sent */
-const MOVES_BROADCAST_MS = 100;
+/**
+ * positions are batched and only changed players are sent.
+ * 100 matches how often the screen sends its own position (frontend plaza.ts emitMove: at most once per 100ms).
+ * MOVES_BROADCAST_MS exists only so bench runs can compare other values (docs/BENCHMARKS.md); leave it unset in production.
+ */
+const MOVES_BROADCAST_MS = (() => {
+  const fromEnv = Number(process.env.MOVES_BROADCAST_MS);
+  return Number.isFinite(fromEnv) && fromEnv >= 20 && fromEnv <= 1000 ? Math.round(fromEnv) : 100;
+})();
 
 const mapSize = getMapSize();
 

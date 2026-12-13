@@ -36,6 +36,9 @@ class RefreshTokenServiceTest {
         });
         when(repo.findByToken(anyString())).thenAnswer(inv ->
                 rows.stream().filter(r -> r.getToken().equals(inv.getArgument(0))).findFirst());
+        // rotate 는 잠그고 읽는 메서드를 쓴다(가짜 저장소에서는 잠금 없이 같은 동작).
+        when(repo.findWithLockByToken(anyString())).thenAnswer(inv ->
+                rows.stream().filter(r -> r.getToken().equals(inv.getArgument(0))).findFirst());
         doAnswer(inv -> { rows.removeIf(r -> r.getUser().getId().equals(inv.getArgument(0))); return null; })
                 .when(repo).deleteByUser_Id(anyLong());
         doAnswer(inv -> { rows.remove((RefreshToken) inv.getArgument(0)); return null; })
