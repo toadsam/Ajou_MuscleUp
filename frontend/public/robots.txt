@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /mypage
+Disallow: /dev/
+Disallow: /login
+Disallow: /forbidden
+
+Sitemap: https://musclehub.co.kr/sitemap.xml
