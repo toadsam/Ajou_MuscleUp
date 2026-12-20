@@ -8,6 +8,30 @@
 
 ---
 
+## 2026-12-20 · 검색 · 링크 미리보기 기본 파일 — 미리보기 그림 · 파비콘 · robots.txt · sitemap.xml 이 앱 화면(HTML)으로 나가던 문제
+
+**불편** — 링크를 카톡 등에 올려도 미리보기 그림이 없고, 브라우저 탭 아이콘이 깨지고, 검색 로봇에게 줄 안내 파일이 없었다.
+
+**원인(근거)**
+- 운영 사이트에 한 번씩 요청해 봤더니 `/og-image.png` · `/favicon.png` · `/robots.txt` · `/sitemap.xml` 이 모두 `200 text/html`(앱 화면)로 왔다. `index.html` 이 가리키는 `og-image.png` · `favicon.png` 가 `frontend/public` 에 없어서, Vercel 의 SPA 재작성 규칙(`vercel.json`)이 모든 주소를 `index.html` 로 보낸 것.
+- 실제 파일이 있으면 재작성보다 먼저 나간다는 건 `/push-sw.js`(재작성 예외 목록에 없음)가 `application/javascript` 로 나오는 것으로 확인했다.
+- `og:image` 가 `/og-image.png` 처럼 앞부분이 빠진 주소였고(미리보기 로봇은 전체 주소를 기대함), `og:description` 은 "프로틴 공동구매 · 클래스 후기…"라는 옛 문구였다.
+
+**고친 방법**
+- `frontend/public/og-image.png`(새 파일, 1200×630) — 짐 플로어 v2 색 · 서체로 만든 틀 `frontend/scripts/og-image.html` 을 Chrome 헤드리스로 찍었다. 다시 찍는 명령은 틀 머리 주석에 있다.
+- `frontend/public/robots.txt`(새 파일) — 전부 허용, `/admin` · `/mypage` · `/dev/` · `/login` · `/forbidden` 제외, 사이트맵 위치.
+- `frontend/public/sitemap.xml`(새 파일) — 로그인 없이 내용이 보이는 `/` · `/about` · `/programs` · `/events` · `/gyms` 만. 개인 기록 공유 카드(출석 · AI)와 운영진 실명 페이지(`/executives`), 사진 API 가 로그인 뒤에 있는 `/gallery` 는 넣지 않았다.
+- `frontend/index.html` — 파비콘을 있는 `/icons/icon-192.png` 로, `canonical` · `og:url` · `og:site_name` · 그림 크기 추가, `og:image` · `twitter:image` 를 전체 주소로, `og:description` 을 `description` 과 같은 문구로. BOM · LF 유지.
+
+**확인한 방법**
+- `bash scripts/verify.sh` 통과(타입 0 · 바뀐 TS 없음 · 빌드 통과). `dist/` 에 세 파일이 들어가고 `dist/index.html` 의 `og:image` · `canonical` 이 전체 주소인 것 확인.
+- 개발 서버에서 `/robots.txt` `text/plain` · `/sitemap.xml` `text/xml` · `/og-image.png` · `/icons/icon-192.png` `image/png` 로 나오는 것 확인. 그림은 직접 열어 봤다.
+- 사이트맵에 넣은 페이지는 로그아웃 상태로 열어 내용이 뜨는지 봤다(`/events` · `/gyms` 는 로컬 DB 가 꺼져 데이터는 못 봤고, `SecurityConfig` 에서 GET 이 공개인 것으로 판단).
+
+**아직 못 한 것** — 배포 전이라 운영에서 실제 미리보기(카톡 · 구글)는 못 봤다. 구글 서치 콘솔 · 네이버 서치어드바이저 등록과 사이트맵 제출은 사용자가 본인 계정으로 해야 한다. 앱이 한 장짜리 HTML 이라 페이지마다 제목 · 설명이 같은 문제(특히 네이버 로봇)는 그대로다. 앱 아이콘은 옛 보라색 그림 그대로다.
+
+---
+
 ## 2026-12-13 · 라운지 측정 두 가지 재실행 — 출력을 거르지 않고 다시 잼 (코드 · 문서 숫자 변경 없음)
 
 **왜** — 12-12 의 터미널 기록은 출력을 골라 보여 준 화면이었다. 같은 측정을 서버를 띄우고 부하 스크립트 출력 전체를 보는 방식으로 다시 돌려 두 번의 숫자를 비교했다(실험용 서버 `localhost:4012`, 12-12 18:59 ~ 12-13 08:35).

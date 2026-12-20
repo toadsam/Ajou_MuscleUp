@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 로그인 없이 내용이 보이는 공개 페이지만 넣는다. 개인 기록(출석 · AI 공유 카드)과 운영진 실명 페이지는 넣지 않는다. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://musclehub.co.kr/</loc></url>
+  <url><loc>https://musclehub.co.kr/about</loc></url>
+  <url><loc>https://musclehub.co.kr/programs</loc></url>
+  <url><loc>https://musclehub.co.kr/events</loc></url>
+  <url><loc>https://musclehub.co.kr/gyms</loc></url>
+</urlset>

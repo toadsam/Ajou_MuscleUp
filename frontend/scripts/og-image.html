@@ -1,0 +1,89 @@
+<!doctype html>
+<!--
+  링크 미리보기 그림(public/og-image.png, 1200×630)의 틀.
+  문구를 바꾸면 frontend 폴더에서 다시 찍는다:
+    "C:\Program Files\Google\Chrome\Application\chrome.exe" --headless=new --hide-scrollbars --force-device-scale-factor=1 --window-size=1200,630 --virtual-time-budget=5000 --screenshot=public/og-image.png scripts/og-image.html
+  색 · 서체는 짐 플로어 v2(tailwind.config.js · src/index.css)와 같은 값을 쓴다.
+-->
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@500;700&display=block"
+      rel="stylesheet"
+    />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 1200px; height: 630px; overflow: hidden; }
+      body {
+        background-color: #1a1a1c;
+        background-image:
+          radial-gradient(#303035 1px, transparent 1.6px),
+          radial-gradient(#26262b 1.2px, transparent 1.8px);
+        background-size: 7px 7px, 13px 13px;
+        background-position: 0 0, 4px 6px;
+        color: #eeece6;
+        font-family: "IBM Plex Sans KR", sans-serif;
+        position: relative;
+      }
+      /* 볼트 박힌 철판 */
+      .plate-panel {
+        position: absolute; left: 64px; top: 64px; right: 64px; bottom: 64px;
+        background: #26272b; border: 4px solid #0e0e10;
+        box-shadow: 8px 8px 0 #0e0e10;
+      }
+      .bolt { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #6e7178; border: 3px solid #0e0e10; }
+      .bolt.tl { left: 16px; top: 16px; } .bolt.tr { right: 16px; top: 16px; }
+      .bolt.bl { left: 16px; bottom: 16px; } .bolt.br { right: 16px; bottom: 16px; }
+
+      .text { position: absolute; left: 112px; top: 104px; }
+      .tag {
+        display: inline-block; font-family: "Big Shoulders Display", sans-serif; font-weight: 900;
+        font-size: 26px; letter-spacing: 0.08em; color: #0e0e10; background: #f0be2e;
+        border: 3px solid #0e0e10; padding: 2px 14px; box-shadow: 4px 4px 0 #0e0e10;
+      }
+      h1 { font-family: "Black Han Sans", sans-serif; font-weight: 400; font-size: 132px; line-height: 1.05; margin-top: 22px; }
+      .sub { font-size: 38px; font-weight: 700; margin-top: 14px; }
+      .desc { font-size: 26px; font-weight: 500; color: #a6a8ad; margin-top: 12px; }
+      .url {
+        position: absolute; left: 112px; bottom: 100px;
+        font-family: "Big Shoulders Display", sans-serif; font-weight: 800; font-size: 34px; color: #a6a8ad; letter-spacing: 0.04em;
+      }
+
+      /* 바벨: 봉 + 국제 규격 원판 색(25 빨강 · 20 파랑 · 15 노랑 · 10 초록) */
+      .barbell { position: absolute; left: 690px; top: 230px; width: 400px; height: 240px; }
+      .bar { position: absolute; left: 0; right: 0; top: 112px; height: 16px; background: #a6a8ad; border: 3px solid #0e0e10; }
+      .collar { position: absolute; top: 96px; width: 14px; height: 48px; background: #7b7e84; border: 3px solid #0e0e10; }
+      .p { position: absolute; border: 4px solid #0e0e10; border-radius: 6px; }
+      .red { background: #d9302a; } .blue { background: #2f6fd0; } .yellow { background: #f0be2e; } .green { background: #2e9c55; }
+    </style>
+  </head>
+  <body>
+    <div class="plate-panel">
+      <span class="bolt tl"></span><span class="bolt tr"></span><span class="bolt bl"></span><span class="bolt br"></span>
+    </div>
+
+    <div class="text">
+      <span class="tag">MUSCLE UP</span>
+      <h1>득근득근</h1>
+      <p class="sub">출석하면 캐릭터가 자라는 헬스장</p>
+      <p class="desc">운동 모임과 함께 출석하고, 라운지에서 만나요</p>
+    </div>
+
+    <div class="barbell" aria-hidden="true">
+      <div class="bar"></div>
+      <!-- 왼쪽 -->
+      <div class="p red" style="left: 26px; top: 0; width: 34px; height: 240px;"></div>
+      <div class="p blue" style="left: 62px; top: 20px; width: 30px; height: 200px;"></div>
+      <div class="p yellow" style="left: 94px; top: 44px; width: 26px; height: 152px;"></div>
+      <div class="collar" style="left: 124px;"></div>
+      <!-- 오른쪽 -->
+      <div class="collar" style="right: 124px;"></div>
+      <div class="p yellow" style="right: 94px; top: 44px; width: 26px; height: 152px;"></div>
+      <div class="p blue" style="right: 62px; top: 20px; width: 30px; height: 200px;"></div>
+      <div class="p red" style="right: 26px; top: 0; width: 34px; height: 240px;"></div>
+    </div>
+
+    <div class="url">MUSCLEHUB.CO.KR</div>
+  </body>
+</html>
