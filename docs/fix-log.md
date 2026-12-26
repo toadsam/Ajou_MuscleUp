@@ -8,6 +8,38 @@
 
 ---
 
+## 2026-12-26 · 운영 설정에 JWT 서명 비밀값 기본값이 공개돼 있었다 — 환경변수가 빠지면 누구나 토큰을 만들 수 있는 상태
+
+**불편**
+- 사용자가 "액세스 토큰을 localStorage 에 뒀던 것 같은 개발 쪽 약점"을 찾아 달라고 했다. 코드를 읽다가 나온 것 중 가장 급한 것.
+- 겉으로 드러난 증상은 없다. `JWT_SECRET` 이 빠진 채 배포되면 조용히 공개된 값으로 서명하게 되는 구조였다.
+
+**원인(근거)**
+- `backend/src/main/resources/application-prod.properties:36` 이 `jwt.secret=${JWT_SECRET:change-me-…}`(기본값 45자)였다.
+- `JwtUtil` 의 검사는 "32자 이상"뿐이라 이 기본값이 통과한다.
+- 저장소가 공개다(`gh repo view` → PUBLIC). 기본값은 누구나 볼 수 있다.
+- 액세스 토큰에 `role` 이 들어 있어, 그 값으로 서명하면 관리자 토큰도 만들 수 있다.
+
+**고친 방법**
+- [application-prod.properties](../backend/src/main/resources/application-prod.properties): 기본값을 지웠다(`jwt.secret=${JWT_SECRET}`). 환경변수가 없으면 서버가 켜지지 않는다.
+- [JwtUtil.java](../backend/src/main/java/com/ajou/muscleup/config/JwtUtil.java): `change-me` 로 시작하는 값은 길어도 거부한다(누가 예전 기본값을 Railway 에 그대로 넣는 경우).
+- [JwtUtilSecretTest.java](../backend/src/test/java/com/ajou/muscleup/config/JwtUtilSecretTest.java) 추가(6개): 없음 · 짧음 · 자리표시 값은 실패, 정상 값은 토큰을 만들고 읽음, 운영 설정에 기본값이 없음, 환경변수 없이는 값이 풀리지 않음.
+- 이 PC 의 `application-local.properties`(git 제외)도 같은 기본값을 쓰고 있어, 로컬 전용 값으로 바꿨다. 안 바꾸면 로컬 서버가 새 검사에 걸려 안 켜진다. 로컬 로그인은 한 번 풀린다.
+
+**확인한 방법**
+- `gradlew test --tests "com.ajou.muscleup.config.JwtUtilSecretTest"`: 6개 통과(DB 없이 도는 테스트).
+- `bash scripts/verify.sh --quick` 통과(바뀐 TS 파일 없음).
+- Railway 의 `JWT_SECRET` 은 사용자가 직접 확인했다.
+
+**아직 못 한 것**
+- 백엔드 전체 테스트는 돌리지 않았다(Docker 가 꺼져 있었다). CI 에서 돈다.
+- 운영 프로필로 `JWT_SECRET` 없이 서버를 켜 보는 확인은 결론을 못 냈다. 이 PC 에는 운영 DB 변수(`PGHOST` 등)가 없어 DB 연결에서 먼저 실패했다. 대신 "환경변수 없이는 값이 풀리지 않는다"를 테스트로 확인했다.
+- 로컬 서버가 새 로컬 값으로 켜지는지는 보지 않았다(로컬 DB 가 꺼져 있다).
+- git 기록에는 예전 기본값이 남아 있다. 더는 쓰이지 않으므로 기록을 고치지는 않는다.
+- 같은 점검에서 나온 나머지: 액세스 토큰 localStorage 저장, 화면 쪽 CSP 없음, IP 기준 요청 제한이 `X-Forwarded-For` 를 믿음, 오류 추적 없음, 프론트 테스트 0개 · CI 는 백엔드만. 고치지 않았다.
+
+---
+
 ## 2026-12-20 · 검색 · 링크 미리보기 기본 파일 — 미리보기 그림 · 파비콘 · robots.txt · sitemap.xml 이 앱 화면(HTML)으로 나가던 문제
 
 **불편** — 링크를 카톡 등에 올려도 미리보기 그림이 없고, 브라우저 탭 아이콘이 깨지고, 검색 로봇에게 줄 안내 파일이 없었다.

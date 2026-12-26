@@ -26,6 +26,10 @@ public class JwtUtil {
         if (secret == null || secret.trim().length() < 32) {
             throw new IllegalStateException("JWT_SECRET must be at least 32 characters");
         }
+        // 예전 설정 파일에 공개돼 있던 자리표시 값(change-me-…)은 길이가 충분해도 받지 않는다.
+        if (secret.trim().toLowerCase(java.util.Locale.ROOT).startsWith("change-me")) {
+            throw new IllegalStateException("JWT_SECRET is still the placeholder value; set a real random secret");
+        }
         this.key = Keys.hmacShaKeyFor(secret.trim().getBytes(StandardCharsets.UTF_8));
         this.accessTokenExpirationMs = Math.max(60_000L, accessTokenExpirationMs);
         this.refreshTokenExpirationMs = Math.max(86_400_000L, refreshTokenExpirationMs);
