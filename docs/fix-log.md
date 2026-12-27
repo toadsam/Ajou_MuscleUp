@@ -8,6 +8,36 @@
 
 ---
 
+## 2026-12-27 · 액세스 토큰이 localStorage 에 있어 화면에 스크립트가 끼어들면 읽어 갈 수 있었다 — 화면에서 토큰을 없애고 쿠키로만
+
+**불편**
+- 사용자가 직접 짚은 약점: "액세스 토큰을 localStorage 에 썼던 것". 화면에 스크립트가 끼어들면 토큰을 밖으로 가져갈 수 있다.
+
+**원인(근거)**
+- `Login.tsx` `storeSession` 이 응답 본문의 토큰을 `user.accessToken` 에 저장하고, `lib/installFetchAuth.ts` · `lib/api.ts` 가 요청마다 `Authorization: Bearer …` 로 붙였다.
+- 서버는 같은 토큰을 httpOnly 쿠키로도 주고, 헤더가 없으면 쿠키에서 읽는다(`JwtAuthenticationFilter.resolveToken`). 화면이 토큰을 들고 있을 필요가 없었다.
+- 들고 있던 이유는 사파리가 다른 사이트 쿠키를 막아서였고, 그건 바로 아래 항목(API 주소 이전)에서 없앴다.
+
+**고친 방법**
+- 화면 6개 파일에서 토큰 저장 · 헤더 전송을 지웠다: [installFetchAuth.ts](../frontend/src/lib/installFetchAuth.ts) · [api.ts](../frontend/src/lib/api.ts) · [Login.tsx](../frontend/src/pages/Login.tsx) · [ProtectedRoute.tsx](../frontend/src/components/ProtectedRoute.tsx) · [Header.tsx](../frontend/src/layouts/Header.tsx) · [About.tsx](../frontend/src/pages/About.tsx).
+- 401 → 갱신 → 다시 요청 흐름은 그대로. 갱신 응답 본문은 읽지 않는다. 앱이 켜질 때 예전에 저장된 `accessToken` 을 지운다(`scrubStoredTokens`).
+- localStorage `user` 에는 이메일 · 닉네임 · 역할만 남는다.
+- 서버는 바꾸지 않았다(예전 화면을 저장해 둔 기기가 아직 헤더를 보낸다). `CLAUDE.md` 함정 목록을 새 규칙으로 고쳤다.
+- 세부 기록(diff · 확인 표): [docs/fixes/2026-12-27-no-access-token-in-js.md](fixes/2026-12-27-no-access-token-in-js.md)
+
+**확인한 방법**
+- `bash scripts/verify.sh`: 타입 검사 통과, 린트 늘어난 파일 없음, 빌드 통과. 빌드 결과물에 `Bearer ` 가 든 파일 0개.
+- 로컬 브라우저(로컬 전용 시험 계정, 끝나고 지움): 예전 형태 저장값이 새로고침 때 지워짐 → 쿠키만으로 마이페이지 · API 200 → 액세스 쿠키 만료 뒤(로드 972초) fetch · axios 동시 요청이 401 → 갱신 200 → 다시 200 → 로그아웃 뒤 401 · `/login` 이동.
+- 데스크톱 · 모바일(375px) 마이페이지 화면.
+
+**아직 못 한 것**
+- 구글 · 카카오 로그인 직후의 저장(`storeSession`)은 실행해 보지 못했다. 로컬에서는 `/api/auth/login` 을 직접 불러 로그인했다.
+- 운영 배포 뒤 확인, 아이폰 사파리.
+- 서버 응답 본문의 토큰 제거, 사파리용 우회 코드 정리, 화면 쪽 CSP 는 하지 않았다.
+- 새 계정이 마이페이지에 처음 들어갈 때 `GET /api/character/me` 가 한 번 409 를 내는 것을 봤다(기본 프로필을 동시에 두 번 만들려다). 이번 변경과 무관해 고치지 않았다.
+
+---
+
 ## 2026-12-27 · API 가 화면과 다른 사이트에 있어 로그인 쿠키가 제3자 쿠키였다 — `api.musclehub.co.kr` 로 옮기고 SameSite=Lax, CSRF 방어 점검
 
 **불편**

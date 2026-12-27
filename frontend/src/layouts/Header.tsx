@@ -11,7 +11,6 @@ interface UserState {
   email: string;
   nickname: string;
   role: string;
-  accessToken?: string;
 }
 
 interface NavLinkItem {
@@ -38,15 +37,7 @@ function readLocalUser(): UserState | null {
 
 function hasLocalSession(user: UserState | null): boolean {
   if (!user) return false;
-  return Boolean(
-    (typeof user.accessToken === "string" && user.accessToken.length > 0) ||
-      (typeof user.email === "string" && user.email.length > 0),
-  );
-}
-
-function buildAuthHeaders(user: UserState | null): HeadersInit | undefined {
-  if (!user?.accessToken) return undefined;
-  return { Authorization: `Bearer ${user.accessToken}` };
+  return typeof user.email === "string" && user.email.length > 0;
 }
 
 export default function Header() {
@@ -108,14 +99,12 @@ export default function Header() {
         const res = await fetch(`${API_BASE}/api/auth/me`, {
           credentials: "include",
           cache: "no-store",
-          headers: buildAuthHeaders(localUser),
         });
         if (!res.ok) {
           if (res.status === 401 || res.status === 403) {
             if (hasLocalSession(localUser)) {
-              // Safari may fail cookie reads intermittently even with a valid
-              // local access token. Keep local session until a real API auth
-              // failure path clears it.
+              // Safari may fail cookie reads intermittently. Keep local session
+              // until a real API auth failure path clears it.
               return;
             }
             localStorage.removeItem("user");
@@ -128,7 +117,6 @@ export default function Header() {
           email: me?.email ?? "",
           nickname: me?.nickname ?? localUser?.nickname ?? "회원",
           role: me?.role ?? "",
-          accessToken: localUser?.accessToken,
         };
         localStorage.setItem("user", JSON.stringify(nextUser));
         setUser(nextUser);
