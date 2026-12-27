@@ -8,6 +8,55 @@
 
 ---
 
+## 2026-12-27 · (진행 중) 새 계정이 마이페이지에 처음 들어가면 "이미 처리되었거나 중복된 요청이에요" (#73)
+
+**불편**
+- 새로 가입한 계정으로 마이페이지에 처음 들어가면 오류 문구가 뜬다. 새로고침하면 사라진다.
+
+**원인(근거)**
+- `CharacterServiceImpl` 이 프로필이 없으면 만들어 저장한다(`findByUser(...).orElseGet(() -> save(...))`). `GET /api/character/me` 가 겹쳐서 오면 둘 다 "없다"고 보고 둘 다 저장하고, `character_profiles.user_id` 유일 제약에 걸린 쪽이 409 로 나간다.
+- 로컬 개발 모드에서 2026-12-27 재현(이슈 #73). 운영에서 얼마나 자주 나는지는 재지 않았다.
+
+**고친 방법**
+- `CharacterServiceImpl` 수정은 진행 중 — 끝나면 방법을 여기에 적는다. 먼저 재현 테스트를 추가: `backend/src/test/java/com/ajou/muscleup/service/CharacterProfileConcurrencyDbTest.java` — 프로필 없는 사용자에게 요청 6개를 동시에, 10번 반복. 모두 성공하고 프로필이 하나인지 본다.
+
+**확인한 방법**
+- 이 항목을 쓰는 시점에는 테스트를 돌린 결과를 적지 못했다. 고치기 전 실패 · 고친 뒤 통과 결과를 여기에 채운다.
+
+**아직 못 한 것**
+- 같은 "없으면 만들기"가 출석 퀘스트 · 수집 지갑 · 친구 채팅방에도 있다. 여기서는 캐릭터 프로필만 다룬다.
+
+---
+
+## 2026-12-28 · 새 계정이 마이페이지에 처음 들어가면 "이미 처리되었거나 중복된 요청이에요"가 떴다 — 프로필을 동시에 두 번 만들려던 것 (#73)
+
+**불편**
+- 새로 가입한 계정으로 마이페이지에 처음 들어가면 빨간 오류 문구가 뜬다. 새로고침하면 사라진다.
+
+**원인(근거)**
+- 로컬 브라우저 요청 기록: `GET /api/character/me` 가 두 번 나가고 하나가 409.
+- `CharacterServiceImpl` 이 프로필이 없으면 만들어 저장한다(`findByUser(...).orElseGet(() -> save(...))`). 같은 사용자의 요청이 겹치면 둘 다 "없다"고 보고 둘 다 저장하고, `character_profiles.user_id` 유일 제약에 걸린 쪽이 `DataIntegrityViolationException` → 409.
+- 고치기 전 코드로 새 테스트를 돌리면 요청 60개(사용자 10명 × 6개) 중 20개가 실패했다.
+
+**고친 방법**
+- [CharacterServiceImpl.java](../backend/src/main/java/com/ajou/muscleup/service/CharacterServiceImpl.java): 진입점 다섯 개(`getOrCreateProfile` · `evaluate` · `updatePublic` · `updateResting` · `reroll`)를 `inTransactionRetryingProfileCreate` 로 감쌌다. 유일 제약으로 실패하면 트랜잭션을 한 번 더 돌린다. 먼저 들어간 프로필이 이미 커밋돼 있어 두 번째에는 그것을 읽는다. 출석의 `upsertWithRetry` 와 같은 방식.
+- 처음엔 "만들기만 별도 트랜잭션으로" 하려 했으나 접었다. 로컬 MySQL 은 격리 수준이 REPEATABLE READ 라, 바깥 트랜잭션이 방금 다른 트랜잭션에서 커밋된 줄을 못 본다. 통째로 다시 돌리면 DB 종류와 상관없이 맞다.
+- 이미 바깥 트랜잭션 안에서 불린 경우(출석 · 스탯 저장 중)는 다시 돌리지 않고 그대로 실행한다. 실패한 트랜잭션은 이어 쓸 수 없기 때문.
+- "없으면 만들기" 다섯 줄을 `findOrCreateProfile` 하나로 모았다.
+- 테스트: [CharacterProfileConcurrencyDbTest.java](../backend/src/test/java/com/ajou/muscleup/service/CharacterProfileConcurrencyDbTest.java) — 프로필 없는 사용자에게 요청 6개를 동시에, 10번 반복. 모두 성공하고 프로필이 하나인지.
+
+**확인한 방법**
+- 새 테스트: 고치기 전 실패(20/60) → 고친 뒤 통과.
+- 백엔드 전체 테스트 138개 통과(Docker · Testcontainers PostgreSQL).
+- 로컬 브라우저(MySQL, 로컬 전용 새 계정 — 끝나고 지움): 마이페이지 첫 진입에서 `GET /api/character/me` 두 번 모두 200, 오류 문구 없음, 프로필 1개. 데스크톱 · 모바일(375px).
+
+**아직 못 한 것**
+- 운영에서 이 오류가 얼마나 자주 났는지는 재지 않았다(오류 추적이 없다).
+- 같은 "없으면 만들기" 가 `CharacterGrowthService`(2곳) · `DailyQuestService` · `CollectionService` · `FriendServiceImpl`(채팅방) · `EventServiceImpl` 에도 있다. 이번에는 손대지 않았다.
+- 화면이 같은 API 를 두 번 부르는 것(개발 모드의 이중 실행 포함)은 그대로다.
+
+---
+
 ## 2026-12-27 · 액세스 토큰이 localStorage 에 있어 화면에 스크립트가 끼어들면 읽어 갈 수 있었다 — 화면에서 토큰을 없애고 쿠키로만
 
 **불편**
