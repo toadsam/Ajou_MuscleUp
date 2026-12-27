@@ -54,6 +54,7 @@
 - 운영에서 이 오류가 얼마나 자주 났는지는 재지 않았다(오류 추적이 없다).
 - 같은 "없으면 만들기" 가 `CharacterGrowthService`(2곳) · `DailyQuestService` · `CollectionService` · `FriendServiceImpl`(채팅방) · `EventServiceImpl` 에도 있다. 이번에는 손대지 않았다.
 - 화면이 같은 API 를 두 번 부르는 것(개발 모드의 이중 실행 포함)은 그대로다.
+- 라운지 프로필 조회(`LoungeServiceImpl.getProfile`)는 자기 트랜잭션 안에서 `getOrCreateProfile` 을 부른다. 이 경로는 다시 돌리지 않으므로, 프로필이 없는 사용자가 라운지 프로필과 겹쳐 요청하면 여전히 409 가 날 수 있다.
 
 ---
 

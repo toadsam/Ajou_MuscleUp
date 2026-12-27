@@ -12,7 +12,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -88,9 +90,10 @@ class CharacterProfileConcurrencyDbTest {
                 }
                 ready.await(10, TimeUnit.SECONDS);
                 go.countDown();
+                Set<String> seeds = new HashSet<>();
                 for (Future<String> result : results) {
                     try {
-                        result.get(30, TimeUnit.SECONDS);
+                        seeds.add(result.get(30, TimeUnit.SECONDS));
                     } catch (Exception e) {
                         failed++;
                         Throwable cause = e.getCause() == null ? e : e.getCause();
@@ -98,6 +101,9 @@ class CharacterProfileConcurrencyDbTest {
                     }
                 }
                 assertEquals(1, profileCount(user), "프로필은 사용자마다 하나");
+                if (failures.isEmpty()) {
+                    assertEquals(1, seeds.size(), "모든 요청이 같은 프로필을 돌려받는다: " + seeds);
+                }
             }
         } finally {
             pool.shutdownNow();
