@@ -8,6 +8,41 @@
 
 ---
 
+## 2026-12-28 · API 목록을 한눈에 볼 문서가 없었다 — springdoc 으로 자동 생성(로컬에서만)
+
+**불편**
+- API 가 230개인데 목록 · 요청 · 응답 모양을 보려면 컨트롤러 46개를 하나씩 열어야 했다. 화면과 서버를 혼자 만들 때는 코드가 명세 노릇을 했지만, 다른 사람이 API 를 쓰려면 볼 문서가 없다.
+
+**원인(근거)**
+- 문서 도구가 없었다: `backend` 에서 `springdoc|restdocs|swagger` 검색 0건.
+- 규모: `@RestController`/`@Controller` 파일 46개, `@Get/Post/Put/Patch/DeleteMapping` 230개.
+
+**고친 방법**
+- `backend/build.gradle`: `springdoc-openapi-starter-webmvc-ui:2.10.3` 추가. 컨트롤러를 읽어 OpenAPI 문서(`/v3/api-docs`)와 Swagger 화면(`/swagger-ui/index.html`)을 만든다. 2.x 가 Spring Boot 3 용이고(3.x 는 Boot 4 용), 2.10.3 은 Boot 3.5 계열로 빌드된 판이다(Maven Central 의 pom 에서 확인).
+- `application.properties`: 기본값은 꺼짐(`springdoc.api-docs.enabled=false`), 같은 파일의 `local` 프로필 구간에서만 켠다. API 목록 전체가 운영에서 열리지 않게 "설정을 빠뜨리면 꺼지는" 쪽으로 잡았다.
+- `config/SecurityConfig.java`: `/v3/api-docs/**`, `/swagger-ui/**`, `/swagger-ui.html` 을 로그인 없이 열리게. 꺼져 있으면 주소 자체가 없어 404.
+- `config/OpenApiConfig.java`(새 파일): 문서 제목 · 설명, 인증 방식(accessToken 쿠키)을 한 번만 적는다. 문서가 켜졌을 때만 만들어진다.
+- `config/ApiDocsToggleTest.java`(새 파일): 기본값이면 두 주소가 404, 켜면 로그인 없이 200 이고 `/api/character/me` 의 요약 · 쿠키 인증이 들어 있는지.
+- 설명 다는 예시 하나: `controller/CharacterController.java` 의 `GET /api/character/me` 에 `@Operation`(요약 · 설명 · 200/401), 클래스에 `@Tag("캐릭터")`. `dto/character/CharacterProfileResponse.java` 에서 이름만으로 뜻을 알기 어려운 필드 9개에 `@Schema`(설명 · 예시). 동작은 바꾸지 않았다(어노테이션만).
+
+**확인한 방법**
+- 처음 쓴 "기본값" 테스트가 200 으로 실패했다. 원인: `src/test/resources/application.properties` 가 같은 이름의 운영용 파일을 가려서, 테스트는 운영용 `application.properties` 를 읽지 않는다(로그의 활성 프로필은 `test` 로 정상). 테스트가 `spring.config.location=file:src/main/resources/` 로 운영용 파일을 직접 읽게 고친 뒤 통과.
+- 백엔드 테스트 전체: 139개, 실패 0 (Docker · Testcontainers PostgreSQL).
+- 로컬(local 프로필, 8081 포트)로 띄워서: `/v3/api-docs` 200, `/swagger-ui.html` 200, 로그인 없는 `/api/character/me` 는 그대로 401. 문서 안에 경로 187개 · API 230개 · 묶음 45개 — 코드에서 센 230개와 같다. `@AuthenticationPrincipal` 같은 내부 인자가 요청 파라미터로 새어 나온 것은 없었다.
+- 브라우저에서 Swagger 화면을 열어 제목 · 설명 · 목록이 나오는 것을 봤다. 콘솔 오류 없음.
+- 설명 예시: `/v3/api-docs` 에서 `/api/character/me` 의 tags=`캐릭터`, summary, 응답 200 · 401, `CharacterProfileResponse` 필드의 description · example 을 확인. 화면에서도 "캐릭터" 묶음이 맨 위에 설명과 함께 나온다(이름을 붙인 묶음이 먼저 온다). 전체 API 수는 그대로 230.
+
+**아직 못 한 것**
+- 운영 배포 뒤 `/v3/api-docs` 가 404 인지 확인(운영 프로필이 `local` 이 아니어야 꺼진다).
+- 설명은 `GET /api/character/me` 하나뿐이다. 나머지 229개는 코드에서 읽히는 것(경로 · 필드 · 타입)만 나오고 응답도 200 만 보인다. 핵심 API 부터 같은 모양으로 채운다.
+- 묶음 이름은 "캐릭터" 하나만 붙였다. 나머지 44개는 `activity-controller` 같은 클래스 이름 그대로다.
+- 응답 형식이 `*/*` 로 나온다(`application/json` 으로 고정하지 않았다).
+- 자물쇠 표시가 로그인 없이 열리는 API 에도 붙는다(전역 설정).
+- Swagger 화면에서 로그인한 채 "Try it out" 호출, 모바일 폭은 보지 않았다(개발자용 화면).
+- 프론트 검증(`scripts/verify.sh`)은 돌리지 않았다 — 프론트 파일을 건드리지 않았다.
+
+---
+
 ## 2026-12-27 · 액세스 토큰이 localStorage 에 있어 화면에 스크립트가 끼어들면 읽어 갈 수 있었다 — 화면에서 토큰을 없애고 쿠키로만
 
 **불편**

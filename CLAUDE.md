@@ -83,6 +83,8 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/ping
 - **백엔드 테스트는 Docker 를 켜고 돌린다**: `backend\gradlew.bat -p backend test`. 테스트 DB 는 Testcontainers 가 띄우는 PostgreSQL(운영과 같은 종류)이고,
   `build.gradle` 이 테스트 JVM 의 프로필을 `test` 로 고정해서 이 PC 의 `SPRING_PROFILES_ACTIVE`(mysql/local)에 영향받지 않는다. 같은 테스트가 GitHub Actions(`.github/workflows/backend-test.yml`)에서도 돈다.
   Docker Desktop 이 `AppData\Local\Docker\run` 의 `.sock` 파일을 못 지운다며 멈추면, 끄고 `run` 폴더 이름을 바꾼 뒤 다시 켠다(공장 초기화는 누르지 않는다).
+- **API 문서는 springdoc 이 컨트롤러에서 만든다**(`/swagger-ui/index.html`, `/v3/api-docs`). 기본은 꺼짐이고 `local` 프로필에서만 켜진다(`application.properties`) — 운영에서 켜지 않는다. 공통 머리말은 `config/OpenApiConfig`.
+- **테스트는 운영용 `application.properties` 를 읽지 않는다**: `src/test/resources/application.properties` 가 같은 이름이라 가린다. 그 파일에 넣은 기본값을 테스트로 확인하려면 `ApiDocsToggleTest` 처럼 `spring.config.location=file:src/main/resources/` 를 준다.
 - **소셜 로그인은 `SocialLoginService` 로만 사용자를 찾는다**(공급자 · 회원 번호 → 인증된 이메일 → 새 가입). 이메일 없는 가입은 `…@users.musclehub.invalid`(`emailPlaceholder`) — 메일을 보내지 말고 화면엔 `lib/displayEmail.ts` 로. 카카오는 `KAKAO_*`(서버) · `VITE_KAKAO_REST_KEY`(화면)가 있어야 켜진다.
 - **로그인 토큰(액세스 · 리프레시)은 httpOnly 쿠키로만** 오간다. 프론트에서 `accessToken` · `refreshToken` 을 저장하거나 `Authorization` 헤더로 보내지 않는다. localStorage `user` 에는 이메일 · 닉네임 · 역할만(화면 표시용).
   쿠키가 통하려면 화면과 API 가 같은 사이트여야 한다(운영 API 는 `api.musclehub.co.kr`, 쿠키 `SameSite=Lax`). CSRF 는 SameSite 와 CORS 의 다른 출처 거부(`CorsOriginGuardTest`)로 막는다 — GET 으로 상태를 바꾸는 API 를 만들지 않는다.
