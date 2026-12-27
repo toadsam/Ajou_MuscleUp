@@ -12,31 +12,19 @@ function readUserRecord(): Record<string, unknown> | null {
   }
 }
 
-function getAccessToken(): string | null {
-  const user = readUserRecord();
-  const token = user?.accessToken;
-  return typeof token === "string" && token.length > 0 ? token : null;
-}
-
-// 리프레시 토큰은 서버가 httpOnly 쿠키로만 다룬다. 자바스크립트(localStorage)에는 두지 않는다.
-// 예전 버전이 저장해 둔 refreshToken 이 남아 있으면 지운다.
-export function scrubStoredRefreshToken() {
+// 액세스 토큰 · 리프레시 토큰은 서버가 httpOnly 쿠키로만 다룬다. 자바스크립트(localStorage)에는 두지 않는다.
+// 화면에 스크립트가 끼어들어도 토큰을 읽어 갈 수 없게 하려는 것이다.
+// 예전 버전이 저장해 둔 accessToken · refreshToken 이 남아 있으면 지운다.
+export function scrubStoredTokens() {
   try {
     const user = readUserRecord();
-    if (!user || !("refreshToken" in user)) return;
+    if (!user || !("accessToken" in user || "refreshToken" in user)) return;
+    delete user.accessToken;
     delete user.refreshToken;
     localStorage.setItem("user", JSON.stringify(user));
   } catch {
     // ignore storage errors
   }
-}
-
-function setAccessToken(accessToken: string) {
-  const user = readUserRecord();
-  if (!user) return;
-  user.accessToken = accessToken;
-  delete user.refreshToken;
-  localStorage.setItem("user", JSON.stringify(user));
 }
 
 type HeaderLike = HeadersInit | undefined;
@@ -54,20 +42,6 @@ function toHeadersObject(headers: HeaderLike): Record<string, string> {
     return Object.fromEntries(headers);
   }
   return { ...headers };
-}
-
-function applyAuthHeader(url: string, headers: Record<string, string>): Record<string, string> {
-  if (!isApiRequest(url)) return headers;
-  const hasAuthorization =
-    Object.keys(headers).some((key) => key.toLowerCase() === "authorization");
-  if (hasAuthorization) return headers;
-
-  const token = getAccessToken();
-  if (!token) return headers;
-  return {
-    ...headers,
-    Authorization: `Bearer ${token}`,
-  };
 }
 
 function hasRetryMarker(input: RequestInfo | URL, init?: RequestInit): boolean {
@@ -101,39 +75,29 @@ export function installFetchAuth() {
   const globalAny = window as unknown as { __authFetchInstalled?: boolean };
   if (globalAny.__authFetchInstalled) return;
   globalAny.__authFetchInstalled = true;
-  scrubStoredRefreshToken();
+  scrubStoredTokens();
 
   const originalFetch = window.fetch.bind(window);
   let refreshPromise: Promise<boolean> | null = null;
 
   async function refreshAccessToken(): Promise<boolean> {
     const refreshUrl = API_BASE ? `${API_BASE}/api/auth/refresh` : "/api/auth/refresh";
-    // 리프레시 토큰은 httpOnly 쿠키로 자동 전송된다(credentials: "include").
+    // 리프레시 토큰은 httpOnly 쿠키로 자동 전송되고, 새 액세스 토큰도 쿠키로 내려온다(credentials: "include").
+    // 응답 본문의 토큰은 읽지 않는다.
     const res = await originalFetch(refreshUrl, {
       method: "POST",
       credentials: "include",
       headers: { [RETRY_HEADER]: "1" },
     });
-    if (res.ok) {
-      try {
-        const payload = (await res.json()) as { accessToken?: string; token?: string };
-        const accessToken = payload?.accessToken || payload?.token;
-        if (accessToken) {
-          setAccessToken(accessToken);
-        }
-      } catch {
-        // ignore non-JSON refresh responses
-      }
-    }
     return res.ok;
   }
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = resolveUrl(input);
-    const effectiveInitHeaders = applyAuthHeader(url, toHeadersObject(init?.headers));
-    const effectiveInit: RequestInit = isApiRequest(url)
-      ? { ...init, credentials: init?.credentials ?? "include", headers: effectiveInitHeaders }
-      : { ...init, headers: effectiveInitHeaders };
+    // 로그인은 쿠키로 확인한다. API 요청에는 쿠키가 함께 가도록만 해 둔다(따로 정한 값이 있으면 그대로).
+    const effectiveInit: RequestInit | undefined = isApiRequest(url)
+      ? { ...init, credentials: init?.credentials ?? "include" }
+      : init;
     const response = await originalFetch(input, effectiveInit);
 
     if (response.status !== 401) return response;
@@ -153,7 +117,6 @@ export function installFetchAuth() {
         headers: {
           ...toHeadersObject(input.headers),
           ...toHeadersObject(init?.headers),
-          ...applyAuthHeader(url, {}),
           [RETRY_HEADER]: "1",
         },
       });
@@ -165,7 +128,6 @@ export function installFetchAuth() {
       credentials: "include",
       headers: {
         ...toHeadersObject(init?.headers),
-        ...applyAuthHeader(url, {}),
         [RETRY_HEADER]: "1",
       },
     });
@@ -184,18 +146,9 @@ export async function bootstrapAuthSession(): Promise<boolean> {
     });
     if (!res.ok) {
       // Safari can fail early refresh-cookie reads right after navigation.
-      // Do not clear local user here; keep current access token and let
-      // normal API auth checks decide whether the session is actually invalid.
+      // Do not clear local user here; let normal API auth checks decide
+      // whether the session is actually invalid.
       return false;
-    }
-    try {
-      const payload = (await res.json()) as { accessToken?: string; token?: string };
-      const accessToken = payload?.accessToken || payload?.token;
-      if (accessToken) {
-        setAccessToken(accessToken);
-      }
-    } catch {
-      // ignore non-JSON refresh responses
     }
     return true;
   } catch {

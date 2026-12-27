@@ -3,13 +3,11 @@ import { useLocation } from "react-router-dom";
 import { friendlyError, httpError } from "../lib/httpError";
 import { toast } from "../lib/toast";
 
+/** 로그인 응답에서 화면이 쓰는 것. 토큰은 서버가 httpOnly 쿠키로 주므로 본문 값은 읽지도 저장하지도 않는다. */
 interface LoginResponse {
-  token: string;
   email: string;
   nickname: string;
   role: string;
-  /** 서버는 이제 리프레시 토큰을 httpOnly 쿠키로만 준다(본문 값은 항상 null). 저장하지 않는다. */
-  refreshToken?: string | null;
 }
 
 declare global {
@@ -100,7 +98,6 @@ function storeSession(data: LoginResponse) {
   localStorage.setItem(
     "user",
     JSON.stringify({
-      accessToken: data.token,
       email: data.email,
       nickname: data.nickname,
       role: data.role,

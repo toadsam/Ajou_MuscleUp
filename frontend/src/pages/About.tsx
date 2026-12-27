@@ -23,8 +23,8 @@ function hasLocalUser(): boolean {
   try {
     const raw = localStorage.getItem("user");
     if (!raw) return false;
-    const user = JSON.parse(raw) as { email?: string; accessToken?: string };
-    return Boolean(user?.email || user?.accessToken);
+    const user = JSON.parse(raw) as { email?: string };
+    return Boolean(user?.email);
   } catch {
     return false;
   }

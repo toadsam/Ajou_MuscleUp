@@ -16,20 +16,14 @@ export default function ProtectedRoute({ children }: Props) {
   useEffect(() => {
     let mounted = true;
     const existingRaw = localStorage.getItem("user");
+    // 로그인 확인은 쿠키로 한다. 여기 저장된 값은 "로그인한 적이 있는 기기인가"만 알려 준다(토큰은 두지 않는다).
     let hasLocalSession = false;
-    let existingAccessToken: string | null = null;
     if (existingRaw) {
       try {
-        const existing = JSON.parse(existingRaw) as { accessToken?: string; email?: string };
-        if (typeof existing?.accessToken === "string" && existing.accessToken.length > 0) {
-          existingAccessToken = existing.accessToken;
-        }
-        hasLocalSession =
-          existingAccessToken !== null ||
-          (typeof existing?.email === "string" && existing.email.length > 0);
+        const existing = JSON.parse(existingRaw) as { email?: string };
+        hasLocalSession = typeof existing?.email === "string" && existing.email.length > 0;
       } catch {
         hasLocalSession = false;
-        existingAccessToken = null;
       }
     }
 
@@ -37,7 +31,6 @@ export default function ProtectedRoute({ children }: Props) {
       try {
         const res = await fetch(`${API_BASE}/api/auth/me`, {
           credentials: "include",
-          headers: existingAccessToken ? { Authorization: `Bearer ${existingAccessToken}` } : undefined,
         });
         if (!mounted) return;
         if (res.ok) {
@@ -45,7 +38,6 @@ export default function ProtectedRoute({ children }: Props) {
           localStorage.setItem(
             "user",
             JSON.stringify({
-              accessToken: existingAccessToken,
               email: user?.email,
               nickname: user?.nickname,
               role: user?.role,
