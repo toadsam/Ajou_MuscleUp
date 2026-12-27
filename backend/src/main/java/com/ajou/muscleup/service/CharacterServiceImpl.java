@@ -25,10 +25,15 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -44,21 +49,27 @@ public class CharacterServiceImpl implements CharacterService {
     private final CharacterEvolutionHistoryRepository historyRepository;
     private final CharacterGrowthCalculator growthCalculator;
     private final AvatarLookService avatarLookService;
+    private final PlatformTransactionManager transactionManager;
 
     @Override
-    @Transactional
     public CharacterProfileResponse getOrCreateProfile(String email) {
+        return inTransactionRetryingProfileCreate(() -> doGetOrCreateProfile(email));
+    }
+
+    private CharacterProfileResponse doGetOrCreateProfile(String email) {
         User user = getUserOrThrow(email);
         UserBodyStats stats = statsRepository.findByUser(user).orElse(null);
-        CharacterProfile profile = profileRepository.findByUser(user)
-                .orElseGet(() -> profileRepository.save(defaultProfile(user, stats)));
+        CharacterProfile profile = findOrCreateProfile(user, stats);
         ensureIdentity(profile, stats);
         return toProfileResponse(profile, stats);
     }
 
     @Override
-    @Transactional
     public StatsCharacterResponse evaluate(String email, CharacterEvolutionTriggerType triggerType) {
+        return inTransactionRetryingProfileCreate(() -> doEvaluate(email, triggerType));
+    }
+
+    private StatsCharacterResponse doEvaluate(String email, CharacterEvolutionTriggerType triggerType) {
         User user = getUserOrThrow(email);
         UserBodyStats stats = statsRepository.findByUser(user)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Stats not found"));
@@ -67,12 +78,14 @@ public class CharacterServiceImpl implements CharacterService {
     }
 
     @Override
-    @Transactional
     public CharacterProfileResponse updatePublic(String email, CharacterPublicUpdateRequest request) {
+        return inTransactionRetryingProfileCreate(() -> doUpdatePublic(email, request));
+    }
+
+    private CharacterProfileResponse doUpdatePublic(String email, CharacterPublicUpdateRequest request) {
         User user = getUserOrThrow(email);
         UserBodyStats stats = statsRepository.findByUser(user).orElse(null);
-        CharacterProfile profile = profileRepository.findByUser(user)
-                .orElseGet(() -> profileRepository.save(defaultProfile(user, stats)));
+        CharacterProfile profile = findOrCreateProfile(user, stats);
         ensureIdentity(profile, stats);
         profile.setPublic(Boolean.TRUE.equals(request.getIsPublic()));
         CharacterProfile saved = profileRepository.save(profile);
@@ -80,12 +93,14 @@ public class CharacterServiceImpl implements CharacterService {
     }
 
     @Override
-    @Transactional
     public CharacterProfileResponse updateResting(String email, CharacterRestUpdateRequest request) {
+        return inTransactionRetryingProfileCreate(() -> doUpdateResting(email, request));
+    }
+
+    private CharacterProfileResponse doUpdateResting(String email, CharacterRestUpdateRequest request) {
         User user = getUserOrThrow(email);
         UserBodyStats stats = statsRepository.findByUser(user).orElse(null);
-        CharacterProfile profile = profileRepository.findByUser(user)
-                .orElseGet(() -> profileRepository.save(defaultProfile(user, stats)));
+        CharacterProfile profile = findOrCreateProfile(user, stats);
         ensureIdentity(profile, stats);
         profile.setResting(Boolean.TRUE.equals(request.getIsResting()));
         CharacterProfile saved = profileRepository.save(profile);
@@ -93,12 +108,14 @@ public class CharacterServiceImpl implements CharacterService {
     }
 
     @Override
-    @Transactional
     public CharacterProfileResponse reroll(String email) {
+        return inTransactionRetryingProfileCreate(() -> doReroll(email));
+    }
+
+    private CharacterProfileResponse doReroll(String email) {
         User user = getUserOrThrow(email);
         UserBodyStats stats = statsRepository.findByUser(user).orElse(null);
-        CharacterProfile profile = profileRepository.findByUser(user)
-                .orElseGet(() -> profileRepository.save(defaultProfile(user, stats)));
+        CharacterProfile profile = findOrCreateProfile(user, stats);
         ensureIdentity(profile, stats);
 
         CharacterSnapshotResponse beforeSnapshot = CharacterSnapshotResponse.from(profile);
@@ -125,8 +142,7 @@ public class CharacterServiceImpl implements CharacterService {
 
     @Transactional
     public StatsCharacterResponse evaluateAndUpdate(User user, UserBodyStats stats, CharacterEvolutionTriggerType triggerType) {
-        CharacterProfile profile = profileRepository.findByUser(user)
-                .orElseGet(() -> profileRepository.save(defaultProfile(user, stats)));
+        CharacterProfile profile = findOrCreateProfile(user, stats);
         ensureIdentity(profile, stats);
         CharacterSnapshotResponse beforeSnapshot = CharacterSnapshotResponse.from(profile);
 
@@ -219,6 +235,30 @@ public class CharacterServiceImpl implements CharacterService {
                 roundTwoDecimals(exp / 100.0),
                 pointsToNext
         );
+    }
+
+    /**
+     * 프로필이 아직 없는 사용자의 요청이 동시에 오면 둘 다 "없다"고 보고 둘 다 만들려다
+     * 하나가 user_id 유일 제약에 걸려 409 가 났다(#73).
+     * 먼저 들어간 프로필이 이미 커밋돼 있으니, 진 쪽은 트랜잭션을 한 번 더 돌리면 그 프로필을 읽는다.
+     * (출석의 upsertWithRetry 와 같은 방식. 실패한 트랜잭션은 이어 쓸 수 없어 통째로 다시 돌린다.)
+     * 이미 바깥 트랜잭션 안이면 여기서 다시 돌릴 수 없으므로 그대로 실행한다.
+     */
+    private <T> T inTransactionRetryingProfileCreate(Supplier<T> work) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return work.get();
+        }
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        try {
+            return tx.execute(status -> work.get());
+        } catch (DataIntegrityViolationException raced) {
+            return tx.execute(status -> work.get());
+        }
+    }
+
+    private CharacterProfile findOrCreateProfile(User user, UserBodyStats stats) {
+        return profileRepository.findByUser(user)
+                .orElseGet(() -> profileRepository.save(defaultProfile(user, stats)));
     }
 
     private void ensureIdentity(CharacterProfile profile, UserBodyStats stats) {
