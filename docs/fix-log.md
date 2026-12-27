@@ -8,6 +8,39 @@
 
 ---
 
+## 2026-12-27 · API 가 화면과 다른 사이트에 있어 로그인 쿠키가 제3자 쿠키였다 — `api.musclehub.co.kr` 로 옮기고 SameSite=Lax, CSRF 방어 점검
+
+**불편**
+- 액세스 토큰을 localStorage 에서 없애려고 계획을 세우다 나온 문제. 그대로 토큰만 없애면 사파리 사용자가 새로고침마다 로그아웃될 구조였다.
+- 사용자 질문: "CSRF 를 설정해야 좋은 것 아닌가?"
+
+**원인(근거)**
+- 운영 빌드 파일의 API 주소가 `ajoumuscleup-production.up.railway.app` 이었다. 화면(`musclehub.co.kr`)과 다른 사이트다.
+- 그래서 쿠키를 `SameSite=None` 으로 내려 주고 있었다(Railway `APP_COOKIE_SAME_SITE=None`). 사파리는 이런 쿠키를 막는다 — 화면 코드 주석 "Safari may fail cookie reads".
+- `None` + `csrf.disable()` + 쿠키 토큰 허용(`JwtAuthenticationFilter.resolveToken`)이 겹쳐, 브라우저가 쿠키를 안 붙여 주는 방어가 없었다.
+
+**고친 방법**
+- 운영 설정(사용자가 직접): Railway 커스텀 도메인 `api.musclehub.co.kr` + 가비아 DNS(CNAME · TXT) → Vercel `VITE_API_BASE` 변경 · 재배포 → Railway `APP_COOKIE_SAME_SITE=Lax`.
+- 출처 검사 필터를 만들려 했으나 만들지 않았다. 운영 서버에 보내 보니 Spring `CorsFilter` 가 다른 출처의 POST 를 이미 403(`Invalid CORS request`)으로 거부하고 있었다.
+- 대신 그 동작을 테스트로 고정: [CorsOriginGuardTest](../backend/src/test/java/com/ajou/muscleup/config/CorsOriginGuardTest.java)(5개, DB 없이) · [CrossOriginRequestTest](../backend/src/test/java/com/ajou/muscleup/controller/CrossOriginRequestTest.java)(4개, 실제 보안 설정). [CorsConfig](../backend/src/main/java/com/ajou/muscleup/config/CorsConfig.java) 에 "이 목록이 CSRF 방어를 겸한다"는 주석.
+- 세부 기록(확인한 값 · GET 98개 점검 결과): [docs/fixes/2026-12-27-same-site-api-and-csrf.md](fixes/2026-12-27-same-site-api-and-csrf.md)
+
+**확인한 방법**
+- `https://api.musclehub.co.kr/ping` 200. 재배포 뒤 운영 빌드 파일의 API 주소가 새 주소 6곳 · 옛 주소 0곳.
+- 쿠키 없는 로그아웃 응답의 `Set-Cookie`: 세 쿠키 모두 `Secure; HttpOnly; SameSite=Lax`.
+- 운영 API 에 `Origin: https://evil.example` POST → 403, `Origin: null` → 403.
+- `gradlew test --tests "com.ajou.muscleup.config.CorsOriginGuardTest"`: 5개 통과.
+- 로그인 → 새로고침 유지는 사용자가 운영 화면에서 확인(`Lax` 로 바꾸기 전).
+
+**아직 못 한 것**
+- `CrossOriginRequestTest` 와 백엔드 전체 테스트는 로컬에서 못 돌렸다(Docker 꺼짐). CI 에서 돈다.
+- `Lax` 로 바꾼 뒤의 로그인 유지, 아이폰 사파리는 확인하지 못했다.
+- 화면의 액세스 토큰은 아직 localStorage 에 있다. Spring CSRF 토큰도 꺼져 있다.
+- 라운지 프로필 조회(GET)가 방문 기록을 남긴다(`LoungeServiceImpl.getProfile`). 위험은 낮아 그대로 뒀다.
+- `docs/roadmap.md` 0절의 "`api.musclehub.co.kr` DNS 연결" 문구는 실시간 서버용인데, 이제 이 주소는 백엔드를 가리킨다. 고치지 않았다.
+
+---
+
 ## 2026-12-26 · 운영 설정에 JWT 서명 비밀값 기본값이 공개돼 있었다 — 환경변수가 빠지면 누구나 토큰을 만들 수 있는 상태
 
 **불편**

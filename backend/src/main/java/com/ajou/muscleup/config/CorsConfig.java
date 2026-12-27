@@ -18,6 +18,8 @@ public class CorsConfig {
       @Value("${cors.allowed-origins:http://localhost:5173}") List<String> allowedOrigins) {
     CorsConfiguration cfg = new CorsConfiguration();
     // 쿠키(credentials)를 함께 보내므로 패턴/와일드카드가 아닌 정확한 출처만 허용한다.
+    // 이 목록은 CSRF 방어도 겸한다: 목록에 없는 Origin 이 붙은 요청은 CorsFilter 가 컨트롤러 전에 403 으로 거부한다.
+    // (Spring CSRF 토큰은 꺼져 있다. 쿠키 SameSite=Lax 와 이 거부가 두 겹이다 — CorsOriginGuardTest)
     List<String> exactOrigins = allowedOrigins.stream()
         .map(String::trim)
         .filter(o -> !o.isEmpty())
