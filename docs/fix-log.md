@@ -26,6 +26,12 @@
 - 설명 다는 예시 하나: `controller/CharacterController.java` 의 `GET /api/character/me` 에 `@Operation`(요약 · 설명 · 200/401), 클래스에 `@Tag("캐릭터")`. `dto/character/CharacterProfileResponse.java` 에서 이름만으로 뜻을 알기 어려운 필드 9개에 `@Schema`(설명 · 예시). 동작은 바꾸지 않았다(어노테이션만).
 - 파라미터 설명: `controller/AttendanceController.java` 에서 `month` 를 받는 세 곳(`GET /api/attendance` · `/summary` · `/rankings/monthly-media`)에 `@Parameter`(설명 "YYYY-MM 형식" · 예시 `2026-12`). 문서에는 `string` · 필수로만 나와서 Swagger 에서 `12` 를 넣었다가 400 을 받은 것이 계기다(형식은 `parseMonthOrThrow` 를 열어야 알 수 있었다).
 - 출석 묶음 전체: `AttendanceController` 의 API 11개에 `@Tag("출석")` · `@Operation`(요약 · 코드만 봐서는 모르는 규칙 · 응답 코드) · 날짜 · 주소 · limit 의 `@Parameter`. 요청 · 응답 DTO 4개(`AttendanceUpsertRequest` · `AttendanceLogResponse` · `AttendanceSummaryResponse` · `AttendanceRankingItemResponse`)에 `@Schema`. 설명은 `AttendanceServiceImpl` 을 읽어 확인한 것만 적었다: 오늘 · 어제만 수정, 운동 종류 `weight|cardio|stretch` · 강도 `light|normal|hard`, 응원 10분에 한 번, 신고 1인 1회, 랭킹 limit 1~50 · 2분 캐시, 동시 저장 409. 로그인 없이 열리는 두 개(`GET /share/{slug}` · 응원)는 `@SecurityRequirements` 로 자물쇠를 뗐다. 동작 코드는 바꾸지 않았다.
+- 로그인 묶음: `AuthController` 9개에 `@Tag("로그인")` · `@Operation`. 적은 규칙: 성공하면 `accessToken` · `refreshToken` · `rememberMe` 쿠키(httpOnly)가 온다, 본문의 `token` 은 예전 화면용이고 `refreshToken` 은 항상 null, `rememberMe` 생략은 true · false 면 브라우저를 닫을 때 사라지는 쿠키, 갱신은 쿠키로만 · 쓸 때마다 새 토큰, 로그아웃은 토큰이 없어도 200, 탈퇴는 확인 문구 필요. 응답 코드는 `RateLimiter`(429) · `EmailVerificationService` · `UserService.login` · `RefreshTokenService` · `KakaoOAuthClient`(400/401/503)에서 읽었다. `/api/auth/**` 는 permitAll 이라 7개는 자물쇠를 떼고, 안에서 401 을 내는 `/me` · `/withdraw` 는 남겼다. `LoginResponse` · `AccessTokenResponse` 에 `@Schema`.
+- 캐릭터 나머지 4개(`/evaluate` · `/me/public` · `/me/resting` · `/reroll`)에 `@Operation`, 요청 DTO 2개에 `@Schema`. 공개 여부는 레벨 랭킹에 나오는지를 정하고(`RankingServiceImpl` 이 `isPublic` 으로 거른다), 휴식 표시는 랭킹 · 운동 모임 멤버 목록 · 라운지 입장권에 실린다.
+- 식단 묶음: `DietController` 16개에 `@Tag("식단")` · `@Operation` · 날짜 · 검색어 · 바코드 `@Parameter`. 식단의 요청 · 응답은 `dto` 폴더가 아니라 서비스 안의 record 라서 `DietService` · `MyFoodService` · `BarcodeService` · `FoodPhotoService` · `FoodCatalogService` 의 record 구성 요소에 `@Schema` 를 붙였다(한 줄이던 선언을 여러 줄로 풀었고 타입 · 이름 · 순서는 그대로). 적은 규칙: 값 범위(칼로리 0~5000 등), 고칠 때 뺀 영양값은 null 로 지워진다, 바코드는 꺼져 있으면 503 · 외부 조회 실패 502 · 하루 한도 429, 한도는 서버 기본 설정(바코드 100 · 사진 10). 16개 모두 로그인 필요.
+- 운동 묶음: `WorkoutSessionController`(5) · `LiftController`(11) · `RunController`(5)에 `@Tag`("운동 세션" · "리프트 기록" · "러닝") · `@Operation` · `@Parameter`. 요청 · 응답이 서비스 안의 record 라 `WorkoutSessionService` · `LiftService` · `RunService` · `ExerciseCatalog` · `LiftExercise` 에 `@Schema`. 21개 모두 로그인 필요.
+- **이름이 같은 타입이 문서에서 서로 덮어쓰던 것**: springdoc 은 스키마를 클래스 이름만으로 구분하는데 `EntryRequest`(식단 · 리프트) · `SaveRequest`(운동 세션 · 러닝) · `FoodView`(음식 검색 · 내 음식) 등이 겹친다. 실행 중인 문서에서 `POST /api/runs` 요청 본문이 운동 세션 모양으로, `POST /api/lifts` 요청 본문이 식단 모양으로 나왔다(설명을 달기 전부터 있던 문제). 겹치는 record 에 `@Schema(name = ...)` 로 문서용 이름을 줬다 — 운동 13개(`WorkoutSaveRequest` · `LiftEntryRequest` · `RunSaveRequest` 등), 식단 4개(`DietEntryRequest` · `DietEntryView` · `DietDayView` · `MyFoodView`). 자바 클래스 이름은 그대로.
+- 친구 · 운동 모임 · 짐 묶음: `FriendController`(11) · `CrewController`(15) · `GymController`(7)에 `@Tag` · `@Operation`, `dto/friend` 5개 · `dto/crew` 12개 · `dto/gym` 5개에 `@Schema`. 누가 무엇을 할 수 있는지(403 조건)는 `GymPermissionService` 에서 읽었다. 로그인 없이 열리는 짐 찾기 · 정보 · 멤버(운영진만 볼 때) 3개는 자물쇠를 뗐다(`SecurityConfig` 의 permitAll). 가입 신청 응답의 `email` 에는 설명을 달지 않았다(아래 "아직 못 한 것").
 
 **확인한 방법**
 - 처음 쓴 "기본값" 테스트가 200 으로 실패했다. 원인: `src/test/resources/application.properties` 가 같은 이름의 운영용 파일을 가려서, 테스트는 운영용 `application.properties` 를 읽지 않는다(로그의 활성 프로필은 `test` 로 정상). 테스트가 `spring.config.location=file:src/main/resources/` 로 운영용 파일을 직접 읽게 고친 뒤 통과.
@@ -38,12 +44,19 @@
 
 **아직 못 한 것**
 - 운영 배포 뒤 `/v3/api-docs` 가 404 인지 확인(운영 프로필이 `local` 이 아니어야 꺼진다).
-- 설명은 캐릭터 조회 1개와 출석 11개에만 있다. 나머지 218개는 코드에서 읽히는 것(경로 · 필드 · 타입)만 나오고 응답도 200 만 보인다. 핵심 API 부터 같은 모양으로 채운다.
-- 묶음 이름은 "캐릭터" · "출석" 둘만 붙였다. 나머지 43개는 `activity-controller` 같은 클래스 이름 그대로다.
+- 설명은 10개 묶음 95개에 있다. 나머지 135개(관리자 · 이벤트 · 공동구매 · 자랑방 · 도감 · AI 등)는 코드에서 읽히는 것(경로 · 필드 · 타입)만 나오고 응답도 200 만 보인다. 핵심 API 부터 같은 모양으로 채운다.
+- 묶음 이름은 10개에 붙였다. 나머지 35개는 `activity-controller` 같은 클래스 이름 그대로다.
 - 응답 형식이 `*/*` 로 나온다(`application/json` 으로 고정하지 않았다).
+- 이름이 겹치는 타입이 아직 남아 있다: `EntryView`(짐 방문) · `AttendanceResult`(활동) · `Summary` · `View` · `ItemView`(도감 · 헬스장 꾸미기). 그 묶음을 할 때 문서용 이름을 준다.
+- 문서와 따로, 코드를 읽다 본 것(고치지 않음): 리프트 무게를 반올림 전에 검사해 0.1kg 이 0kg 으로 저장된다, 운동 세션 무게 오류 문구는 "0.5~500kg" 인데 0.25kg 도 통과한다, `POST /api/diet/my-foods` 는 새로 만들어도 200 이다, 식단 기록 출처에 `INBODY` 를 보내면 오류 없이 `MANUAL` 로 저장된다(주석은 "받지 않는다"). **운동 모임 가입 신청 목록 응답에 신청자 이메일이 실린다**(`CrewJoinRequestResponse.email` — "다른 사용자에게 가는 응답에 이메일을 싣지 않는다"와 어긋남). 친구 요청 거절이 상태를 확인하지 않아 이미 수락된 요청도 REJECTED 로 바뀐다, `friendId` 에 내 번호를 넣으면 나와의 대화방이 만들어진다, `/api/crew/groups/{crewId}` 상세 · 가입은 종류(CREW)를 확인하지 않는다.
 - 자물쇠 표시가 로그인 없이 열리는 API 에도 붙는다(전역 설정). 출석의 두 개만 뗐다 — 로그인 · 공개 이벤트 등은 그대로다.
 - 출석 묶음: `compileJava` 통과, `ApiDocsToggleTest` 통과. 서버를 다시 띄워 `/v3/api-docs` 에서 11개 모두 tags=`출석` · 요약 · 응답 코드(예: 오늘 출석 200/400/401/409, 공유 끄기 204/400/401/404)와 예시 값이 들어간 것을 확인. 자물쇠는 공유 보기 · 응원 두 개만 떼어졌다. 전체 230 그대로. 실제 동작도 문서와 같다: 로그인 없이 없는 공유 주소 404, 로그인 없는 랭킹 401.
-- 출석 묶음을 넣은 뒤 백엔드 전체 테스트는 다시 돌리지 않았다(문서 테스트만). Swagger 화면에서 출석 묶음을 눈으로 보지 않았다(JSON 으로만).
+- 로그인 · 캐릭터 묶음: `compileJava` 통과. `/v3/api-docs` 에서 14개의 묶음 이름 · 요약 · 응답 코드 · 자물쇠를 확인(로그인 9개 중 7개가 열림 표시). 실제 동작: 로그인 없는 `/api/auth/me` 401, 쿠키 없는 `/refresh` 401, 쿠키 없는 `/logout` 200 — 문서에 적은 것과 같다. 전체 230 그대로.
+- 운동 묶음: 리프트 설명의 "신체 정보"를 코드가 보는 대상(체성분 기록)에 맞춰 고쳤다.
+- 식단 · 운동 · 친구/모임 묶음을 합쳐서: `compileJava` 통과. 서버를 다시 띄워 `/v3/api-docs` 에서 10개 묶음 95개 API 모두 요약이 있고(빠진 것 0) 전체는 230 그대로인 것을 확인. 이름 겹침이 풀렸다 — `POST /api/runs` 는 `RunSaveRequest`, `/api/lifts` 는 `LiftEntryRequest`, `/api/workouts` 는 `WorkoutSaveRequest`, `/api/diet/entries` 는 `DietEntryRequest` 로 각자 자기 필드가 나온다. 실제 동작 대조: 로그인 없이 `GET /api/gyms` 200, `/api/gyms/mine` 401, `/api/diet/day` 401, `/api/lifts/exercises` 401.
+- 백엔드 전체 테스트: 139개, 실패 0, 오류 0(Docker · Testcontainers PostgreSQL). 설명이 들어간 코드로 컴파일된 것을 `build/classes` 의 `LiftController` · `CrewController` · `DietController` 에서 확인했다.
+- 식단 묶음: 근거가 약한 문장은 뺐다(음식 번호가 "기록에 저장되지 않는다"는 추론, 확인하지 않은 실제 상표 예시).
+- Swagger 화면에서 새 묶음들을 눈으로 보지 않았다(JSON 으로만). 설명 문장이 사실과 맞는지는 코드를 읽어 적었지만 API 를 하나하나 불러 대조하지는 않았다.
 - 모바일 폭은 보지 않았다(개발자용 화면).
 - 프론트 검증(`scripts/verify.sh`)은 돌리지 않았다 — 프론트 파일을 건드리지 않았다.
 
