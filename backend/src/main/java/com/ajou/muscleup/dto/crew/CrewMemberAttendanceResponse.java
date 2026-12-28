@@ -4,6 +4,7 @@ import com.ajou.muscleup.entity.CharacterTier;
 import com.ajou.muscleup.entity.Gender;
 import com.ajou.muscleup.entity.WorkoutCrewMemberRole;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -13,8 +14,11 @@ public class CrewMemberAttendanceResponse {
     private Long userId;
     private String nickname;
     private WorkoutCrewMemberRole role;
+    @Schema(description = "그 달에 운동한 날 수", example = "18")
     private long workoutDays;
+    @Schema(description = "기준 일수. 모임 상세의 targetDays 와 같다", example = "28")
     private int targetDays;
+    @Schema(description = "workoutDays ÷ targetDays × 100. 소수 첫째 자리까지", example = "64.3")
     private double attendanceRate;
     private CharacterTier characterTier;
     private Integer characterStage;

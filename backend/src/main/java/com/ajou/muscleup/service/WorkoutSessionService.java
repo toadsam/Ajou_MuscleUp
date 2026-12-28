@@ -10,6 +10,7 @@ import com.ajou.muscleup.entity.WorkoutSet;
 import com.ajou.muscleup.repository.AttendanceLogRepository;
 import com.ajou.muscleup.repository.LiftEntryRepository;
 import com.ajou.muscleup.repository.WorkoutSessionRepository;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -56,32 +57,93 @@ public class WorkoutSessionService {
     private final ShadowBossService shadowBossService;
     private final Clock clock;
 
-    public record SetRequest(Double weightKg, Integer reps) {}
+    public record SetRequest(
+            @Schema(description = "무게(kg). 0.25kg 단위로 맞춘 뒤 0 초과 500 이하여야 한다. 맨몸 종목은 0 도 된다", example = "60")
+            Double weightKg,
+            @Schema(description = "횟수. 1~100", example = "8")
+            Integer reps) {}
 
-    public record ExerciseRequest(String exercise, List<SetRequest> sets) {}
+    public record ExerciseRequest(
+            @Schema(description = "종목 코드. 기본 종목은 `GET /api/lifts/exercises` 의 code, 직접 추가한 종목은 C + 번호", example = "SQUAT")
+            String exercise,
+            @Schema(description = "끝낸 세트. 30개까지")
+            List<SetRequest> sets) {}
 
     /** startedAt · endedAt: 시간대가 붙은 시각(화면의 toISOString). 저장은 한국 시간으로 바꿔서 */
-    public record SaveRequest(OffsetDateTime startedAt, OffsetDateTime endedAt, List<ExerciseRequest> exercises,
-                              Boolean checkAttendance, String note) {}
+    @Schema(name = "WorkoutSaveRequest")
+    public record SaveRequest(
+            @Schema(description = "시작 시각. 시간대가 붙은 ISO 형식", example = "2026-12-28T10:00:00.000Z")
+            OffsetDateTime startedAt,
+            @Schema(description = "끝 시각. 시간대가 붙은 ISO 형식", example = "2026-12-28T10:52:00.000Z")
+            OffsetDateTime endedAt,
+            @Schema(description = "한 순서대로 종목 목록. 20개까지")
+            List<ExerciseRequest> exercises,
+            @Schema(description = "true 면 출석도 함께 남긴다(세션 날짜가 오늘이고 오늘 출석이 아직 없을 때만)", example = "true")
+            Boolean checkAttendance,
+            @Schema(description = "메모. 200자를 넘으면 잘라서 저장한다", example = "하체 한 날")
+            String note) {}
 
     public record SetView(double weightKg, int reps) {}
 
-    public record ExerciseView(String exercise, String label, boolean bodyweight, List<SetView> sets, double volume) {}
+    public record ExerciseView(
+            @Schema(description = "종목 코드", example = "SQUAT")
+            String exercise,
+            @Schema(description = "종목 이름", example = "스쿼트")
+            String label,
+            boolean bodyweight,
+            List<SetView> sets,
+            @Schema(description = "이 종목 세트의 무게 × 횟수 합(kg)", example = "1920")
+            double volume) {}
 
-    public record Summary(Long id, LocalDate date, LocalDateTime startedAt, int durationSec, double totalVolume, int totalSets,
-                          List<String> exercises) {}
+    @Schema(name = "WorkoutSummary")
+    public record Summary(
+            Long id,
+            @Schema(description = "세션 날짜. 시작 시각의 한국 날짜", example = "2026-12-28")
+            LocalDate date,
+            @Schema(description = "시작 시각(한국 시간, 시간대 표시 없음)", example = "2026-12-28T19:00:00")
+            LocalDateTime startedAt,
+            @Schema(description = "시작부터 끝까지 걸린 초", example = "3120")
+            int durationSec,
+            @Schema(description = "모든 세트의 무게 × 횟수 합(kg). 맨몸 세트는 무게가 0 이면 0 으로 센다", example = "5480")
+            double totalVolume,
+            int totalSets,
+            @Schema(description = "한 종목의 이름. 한 순서대로", example = "[\"스쿼트\", \"레그프레스\"]")
+            List<String> exercises) {}
 
     public record Detail(Summary summary, List<ExerciseView> exercises, String note) {}
 
     /** 출석을 새로 했으면 그 결과(점수 · 주간 목표 보너스) */
     /** rewardBox: 이 출석으로 받은 보상 상자(WEEKLY_GOAL · LUCKY · null) */
-    public record AttendanceResult(boolean created, Integer expEarned, Integer weeklyGoalBonus, String rewardBox) {}
+    @Schema(name = "WorkoutAttendanceResult")
+    public record AttendanceResult(
+            @Schema(description = "이번 저장으로 출석을 새로 남겼으면 true. false 면 나머지 값은 null")
+            boolean created,
+            @Schema(description = "그 출석으로 받은 점수", example = "10")
+            Integer expEarned,
+            @Schema(description = "그 출석으로 주간 목표를 처음 채웠을 때의 보너스(expEarned 에 이미 포함). 아니면 null")
+            Integer weeklyGoalBonus,
+            @Schema(description = "그 출석으로 받은 보상 상자. WEEKLY_GOAL · LUCKY, 없으면 null")
+            String rewardBox) {}
 
     /** shadowCharge: 이 세션으로 그림자 던전에 모인 힘(힘 1 미만이면 null) */
-    public record SaveResult(Detail session, List<LiftService.Pr> prs, List<LiftService.StatUpdate> statUpdates, int points,
-                             AttendanceResult attendance, ShadowChargeResponse shadowCharge) {}
+    @Schema(name = "WorkoutSaveResult")
+    public record SaveResult(
+            Detail session,
+            @Schema(description = "이 세션으로 넘은 개인 최고(없으면 빈 배열)")
+            List<LiftService.Pr> prs,
+            @Schema(description = "이 세션으로 올라간 3대 기록(없으면 빈 배열)")
+            List<LiftService.StatUpdate> statUpdates,
+            @Schema(description = "개인 최고로 받은 점수 합. 출석 점수는 attendance 에 따로 있다", example = "5")
+            int points,
+            AttendanceResult attendance,
+            @Schema(description = "이 세션으로 그림자 던전에 모인 힘. 없으면 null")
+            ShadowChargeResponse shadowCharge) {}
 
-    public record Previous(LocalDate date, List<SetView> sets) {}
+    public record Previous(
+            @Schema(description = "그 세션의 날짜", example = "2026-12-21")
+            LocalDate date,
+            @Schema(description = "그 세션에서 이 종목으로 한 세트. 한 순서대로")
+            List<SetView> sets) {}
 
     @Transactional
     public SaveResult save(User me, String email, SaveRequest req) {

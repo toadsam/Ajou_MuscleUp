@@ -1,5 +1,6 @@
 package com.ajou.muscleup.service;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Arrays;
 import java.util.List;
 
@@ -67,7 +68,18 @@ public enum LiftExercise {
                 .findFirst().orElse(null);
     }
 
-    public record View(String code, String label, String category, boolean bigThree, boolean bodyweight) {}
+    @Schema(name = "LiftExerciseView")
+    public record View(
+            @Schema(description = "종목 코드. 기록을 남길 때 `exercise` 로 보낸다", example = "SQUAT")
+            String code,
+            @Schema(description = "종목 이름", example = "스쿼트")
+            String label,
+            @Schema(description = "부위. LEGS · CHEST · BACK · SHOULDERS · ARMS · CORE", example = "LEGS")
+            String category,
+            @Schema(description = "3대(스쿼트 · 벤치프레스 · 데드리프트)면 true")
+            boolean bigThree,
+            @Schema(description = "맨몸 종목이면 true. 운동 세션에서만 기록한다")
+            boolean bodyweight) {}
 
     public static List<View> all() {
         return Arrays.stream(values()).map(e -> new View(e.name(), e.label, e.category.name(), e.bigThree, e.bodyweight)).toList();

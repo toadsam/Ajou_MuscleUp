@@ -65,6 +65,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/", "/error", "/favicon.ico").permitAll()
                 .requestMatchers("/ping", "/api/ping").permitAll()
+                // API 문서(springdoc). 운영에서는 꺼져 있어 이 주소가 없다(404) — application.properties
+                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/api/auth/google").permitAll()
                 .requestMatchers("/api/support/**").permitAll()

@@ -8,6 +8,7 @@ import com.ajou.muscleup.entity.User;
 import com.ajou.muscleup.entity.UserBodyStats;
 import com.ajou.muscleup.repository.LiftEntryRepository;
 import com.ajou.muscleup.repository.UserBodyStatsRepository;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -46,9 +47,32 @@ public class LiftService {
     private final ExerciseCatalog catalog;
     private final Clock clock;
 
-    public record EntryRequest(LocalDate date, String exercise, Double weightKg, Integer reps, Integer sets) {}
+    @Schema(name = "LiftEntryRequest")
+    public record EntryRequest(
+            @Schema(description = "날짜. 오늘부터 7일 전까지. 비우면 오늘", example = "2026-12-28")
+            LocalDate date,
+            @Schema(description = "종목 코드. 기본 종목은 `GET /api/lifts/exercises` 의 code, 직접 추가한 종목은 C + 번호. 맨몸 종목은 안 된다", example = "BENCH")
+            String exercise,
+            @Schema(description = "무게(kg). 0 초과 500 이하. 0.25kg 단위로 맞춰 저장한다", example = "80")
+            Double weightKg,
+            @Schema(description = "횟수. 1~30", example = "5")
+            Integer reps,
+            @Schema(description = "세트 수. 1~20. 비우면 1", example = "3")
+            Integer sets) {}
 
-    public record EntryView(Long id, LocalDate date, String exercise, String label, double weightKg, int reps, int sets, double e1rm) {
+    @Schema(name = "LiftEntryView")
+    public record EntryView(
+            Long id,
+            LocalDate date,
+            @Schema(description = "종목 코드", example = "BENCH")
+            String exercise,
+            @Schema(description = "종목 이름", example = "벤치프레스")
+            String label,
+            double weightKg,
+            int reps,
+            int sets,
+            @Schema(description = "추정 1RM(kg). 무게 × (1 + 횟수 / 30), 1회면 무게 그대로", example = "93.3")
+            double e1rm) {
         static EntryView from(LiftEntry e, String label) {
             return new EntryView(e.getId(), e.getPerformedOn(), e.getExercise(), label,
                     e.getWeightKg(), e.getReps(), e.getSets(), e.getE1rm());
@@ -56,18 +80,64 @@ public class LiftService {
     }
 
     /** previousE1rm 이 null 이면 그 종목 첫 기록 */
-    public record Pr(String exercise, String label, Double previousE1rm, double e1rm, boolean first) {}
+    public record Pr(
+            @Schema(description = "종목 코드", example = "BENCH")
+            String exercise,
+            @Schema(description = "종목 이름", example = "벤치프레스")
+            String label,
+            @Schema(description = "이전 최고 추정 1RM(kg). 그 종목 첫 기록이면 null", example = "90")
+            Double previousE1rm,
+            @Schema(description = "새 최고 추정 1RM(kg)", example = "93.3")
+            double e1rm,
+            @Schema(description = "그 종목 첫 기록이면 true")
+            boolean first) {}
 
     /** 마이페이지 3대 기록을 올렸을 때 */
-    public record StatUpdate(String exercise, String label, Double before, double after) {}
+    public record StatUpdate(
+            @Schema(description = "종목 코드. SQUAT · BENCH · DEADLIFT", example = "BENCH")
+            String exercise,
+            @Schema(description = "종목 이름", example = "벤치프레스")
+            String label,
+            @Schema(description = "올리기 전 3대 기록(kg). 비어 있었으면 null", example = "90")
+            Double before,
+            @Schema(description = "올린 뒤 3대 기록(kg). 추정 1RM 을 0.5kg 단위로 맞춘 값", example = "93.5")
+            double after) {}
 
-    public record SaveResult(EntryView entry, Pr pr, StatUpdate statUpdate, int points, CharacterChangeResponse characterChange) {}
+    @Schema(name = "LiftSaveResult")
+    public record SaveResult(
+            EntryView entry,
+            @Schema(description = "개인 최고를 넘었을 때만. 아니면 null")
+            Pr pr,
+            @Schema(description = "3대 기록을 올렸을 때만. 아니면 null")
+            StatUpdate statUpdate,
+            @Schema(description = "이 기록으로 받은 점수. 0 또는 5", example = "5")
+            int points,
+            @Schema(description = "캐릭터 변화. 3대 기록도 안 오르고 점수도 없으면 null")
+            CharacterChangeResponse characterChange) {}
 
-    public record DayView(LocalDate date, LocalDate today, List<EntryView> entries) {}
+    @Schema(name = "LiftDayView")
+    public record DayView(
+            LocalDate date,
+            @Schema(description = "서버가 본 오늘(한국 시간)", example = "2026-12-28")
+            LocalDate today,
+            List<EntryView> entries) {}
 
-    public record Best(String exercise, String label, boolean bigThree, double e1rm, double maxWeightKg) {}
+    public record Best(
+            @Schema(description = "종목 코드", example = "SQUAT")
+            String exercise,
+            @Schema(description = "종목 이름", example = "스쿼트")
+            String label,
+            @Schema(description = "3대(스쿼트 · 벤치프레스 · 데드리프트)면 true")
+            boolean bigThree,
+            @Schema(description = "가장 큰 추정 1RM(kg)", example = "140")
+            double e1rm,
+            @Schema(description = "가장 무겁게 든 무게(kg)", example = "125")
+            double maxWeightKg) {}
 
-    public record Point(LocalDate date, double e1rm) {}
+    public record Point(
+            LocalDate date,
+            @Schema(description = "그날 가장 큰 추정 1RM(kg)", example = "93.3")
+            double e1rm) {}
 
     @Transactional(readOnly = true)
     public DayView day(User me, LocalDate date) {

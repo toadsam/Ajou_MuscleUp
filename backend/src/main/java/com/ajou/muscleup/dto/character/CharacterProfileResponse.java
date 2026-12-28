@@ -4,6 +4,7 @@ import com.ajou.muscleup.entity.CharacterProfile;
 import com.ajou.muscleup.entity.CharacterTier;
 import com.ajou.muscleup.entity.Gender;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 import lombok.Builder;
 import lombok.Getter;
@@ -11,6 +12,7 @@ import lombok.Getter;
 @Getter
 @Builder(toBuilder = true)
 public class CharacterProfileResponse {
+    @Schema(description = "레벨(1~100). 1 + 총점의 정수 부분", example = "12")
     private int level;
     private CharacterTier tier;
     private int evolutionStage;
@@ -19,6 +21,7 @@ public class CharacterProfileResponse {
     private String stylePreset;
     private Gender gender;
     private GrowthParamsResponse growthParams;
+    @Schema(description = "다른 사람에게 캐릭터를 보여 줄지", example = "true")
     @JsonProperty("isPublic")
     private boolean isPublic;
     @JsonProperty("isResting")
@@ -26,10 +29,13 @@ public class CharacterProfileResponse {
     private LocalDateTime lastEvaluatedAt;
     private LocalDateTime updatedAt;
     /** 운동 세션 직후 펌핑이 끝나는 시각(epoch ms). 펌핑 중이 아니면 null — AvatarLookService */
+    @Schema(description = "운동 직후 펌핑이 끝나는 시각(epoch ms). 펌핑 중이 아니면 null", example = "1798400000000")
     private Long pumpedUntil;
     /** 도감에서 장착한 민소매 색(#RRGGBB) 또는 null */
+    @Schema(description = "도감에서 장착한 민소매 색(#RRGGBB). 없으면 null", example = "#D32F2F")
     private String tank;
     /** 몸 단계 0~5(BodyStage — 근육량 · 레벨 · 활동 레벨 중 가장 높은 것, 펌핑 전) */
+    @Schema(description = "몸 단계 0~5(펌핑 전)", example = "2")
     private Integer bodyStage;
 
     // ── 경험치(EXP) ─────────────────────────────────────────────
@@ -48,12 +54,16 @@ public class CharacterProfileResponse {
     private double attendanceBonus;
     private double attendanceBonusMax;
     /** 체성분 입력 여부. false 면 출석 포인트가 아직 레벨에 반영되지 않는다. */
+    @Schema(description = "체성분 입력 여부. false 면 출석 포인트가 아직 레벨에 반영되지 않는다", example = "true")
     private boolean hasBodyStats;
     /** 이번 레벨 안에서의 경험치(0..99). 최대 레벨이거나 계산 불가면 null. */
+    @Schema(description = "이번 레벨 안에서의 경험치(0~99). 최대 레벨이거나 계산할 수 없으면 null", example = "40")
     private Integer exp;
     /** 다음 레벨까지 남은 경험치(1..100). 최대 레벨이거나 계산 불가면 null. */
+    @Schema(description = "다음 레벨까지 남은 경험치(1~100). 최대 레벨이거나 계산할 수 없으면 null", example = "60")
     private Integer expToNextLevel;
     /** 이번 레벨 진행률(0..1). */
+    @Schema(description = "이번 레벨 진행률(0~1)", example = "0.4")
     private Double levelProgress;
     /** 출석 포인트만으로 다음 레벨에 가려면 더 필요한 포인트. 출석 보너스가 상한(8)에 걸려 출석만으로는 못 가면 null. */
     private Integer attendancePointsToNextLevel;

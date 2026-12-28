@@ -3,6 +3,7 @@ package com.ajou.muscleup.service;
 import com.ajou.muscleup.entity.CustomExercise;
 import com.ajou.muscleup.entity.User;
 import com.ajou.muscleup.repository.CustomExerciseRepository;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -38,7 +39,19 @@ public class ExerciseCatalog {
     private final EntityManager em;
 
     /** 종목 하나. custom 이면 내가 추가한 것 */
-    public record ExerciseDef(String code, String label, String category, boolean bigThree, boolean bodyweight, boolean custom) {
+    public record ExerciseDef(
+            @Schema(description = "종목 코드. 기록을 남길 때 `exercise` 로 보낸다. 직접 추가한 종목은 C + 번호", example = "C12")
+            String code,
+            @Schema(description = "종목 이름", example = "케틀벨 스윙")
+            String label,
+            @Schema(description = "부위. LEGS · CHEST · BACK · SHOULDERS · ARMS · CORE · OTHER", example = "OTHER")
+            String category,
+            @Schema(description = "3대(스쿼트 · 벤치프레스 · 데드리프트)면 true. 직접 추가한 종목은 항상 false")
+            boolean bigThree,
+            @Schema(description = "맨몸 종목이면 true")
+            boolean bodyweight,
+            @Schema(description = "내가 직접 추가한 종목이면 true")
+            boolean custom) {
         static ExerciseDef of(LiftExercise e) {
             return new ExerciseDef(e.name(), e.label, e.category.name(), e.bigThree, e.bodyweight, false);
         }
@@ -48,7 +61,13 @@ public class ExerciseCatalog {
         }
     }
 
-    public record CustomRequest(String name, String category, Boolean bodyweight) {}
+    public record CustomRequest(
+            @Schema(description = "종목 이름. 1~30자. 앞뒤 공백은 지우고 이어진 공백은 하나로 줄인다", example = "케틀벨 스윙")
+            String name,
+            @Schema(description = "부위. LEGS · CHEST · BACK · SHOULDERS · ARMS · CORE · OTHER 중 하나(대소문자 구분 없음). 비우면 추가할 때는 OTHER, 고칠 때는 그대로", example = "OTHER")
+            String category,
+            @Schema(description = "맨몸 종목이면 true. 추가할 때만 쓰고 고칠 때는 무시한다", example = "false")
+            Boolean bodyweight) {}
 
     /** 기본 종목 또는 내 종목(지운 것은 allowDeleted 일 때만) — 모르면 null */
     @Transactional(readOnly = true)

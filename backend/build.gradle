@@ -51,6 +51,9 @@ dependencies {
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     // runtimeOnly 'com.h2database:h2'         // 로컬 빠른 ?�스?�용
 
+    // API 문서(OpenAPI · Swagger UI). 컨트롤러를 읽어 자동으로 만든다. 로컬에서만 켠다(application.properties).
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.10.3'
+
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

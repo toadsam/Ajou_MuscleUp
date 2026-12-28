@@ -3,6 +3,7 @@ package com.ajou.muscleup.service;
 import com.ajou.muscleup.entity.MyFood;
 import com.ajou.muscleup.entity.User;
 import com.ajou.muscleup.repository.MyFoodRepository;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
@@ -22,9 +23,36 @@ public class MyFoodService {
 
     private final MyFoodRepository repository;
 
-    public record FoodRequest(String name, String amount, Integer kcal, Double proteinG, Double carbG, Double fatG) {}
+    public record FoodRequest(
+            @Schema(description = "음식 이름. 필수, 60자까지. 이어진 빈칸은 하나로 줄여 저장한다", example = "엄마표 김치찌개")
+            String name,
+            @Schema(description = "영양값의 기준이 되는 양을 적은 글. 30자까지", example = "1그릇")
+            String amount,
+            @Schema(description = "칼로리(kcal). 0~5000", example = "320")
+            Integer kcal,
+            @Schema(description = "단백질(g). 0~500. 소수 첫째 자리로 반올림해 저장한다", example = "18.5")
+            Double proteinG,
+            @Schema(description = "탄수화물(g). 0~500. 소수 첫째 자리로 반올림해 저장한다", example = "12.0")
+            Double carbG,
+            @Schema(description = "지방(g). 0~500. 소수 첫째 자리로 반올림해 저장한다", example = "21.3")
+            Double fatG
+    ) {}
 
-    public record FoodView(Long id, String name, String amount, Integer kcal, Double proteinG, Double carbG, Double fatG) {
+    @Schema(name = "MyFoodView")
+    public record FoodView(
+            Long id,
+            String name,
+            @Schema(description = "영양값의 기준이 되는 양을 적은 글. 적지 않았으면 null", example = "1그릇")
+            String amount,
+            @Schema(description = "칼로리(kcal). 적지 않았으면 null", example = "320")
+            Integer kcal,
+            @Schema(description = "단백질(g). 적지 않았으면 null", example = "18.5")
+            Double proteinG,
+            @Schema(description = "탄수화물(g). 적지 않았으면 null", example = "12.0")
+            Double carbG,
+            @Schema(description = "지방(g). 적지 않았으면 null", example = "21.3")
+            Double fatG
+    ) {
         static FoodView of(MyFood f) {
             return new FoodView(f.getId(), f.getName(), f.getAmount(), f.getKcal(), f.getProteinG(), f.getCarbG(), f.getFatG());
         }

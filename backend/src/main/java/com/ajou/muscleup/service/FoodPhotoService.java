@@ -4,6 +4,7 @@ import com.ajou.muscleup.entity.FoodSource;
 import com.ajou.muscleup.entity.User;
 import com.ajou.muscleup.security.RateLimiter;
 import com.ajou.muscleup.security.UploadFileTypes;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -39,11 +40,36 @@ public class FoodPhotoService {
     private int dailyLimit;
 
     /** matches: DB 후보(첫 번째가 기본 선택). food 가 null 이면 AI 추정값(kcal …)을 그대로 쓴다 */
-    public record Candidate(String name, String searchName, double grams, double confidence,
-                            Double aiKcal, Double aiProteinG, Double aiCarbG, Double aiFatG,
-                            List<FoodCatalogService.FoodView> matches) {}
+    public record Candidate(
+            @Schema(description = "사진에서 알아본 음식 이름", example = "현미밥")
+            String name,
+            @Schema(description = "음식 검색에 넣은 이름", example = "현미밥")
+            String searchName,
+            @Schema(description = "사진에 보이는 양 추정(g). 정수로 반올림한 값", example = "210")
+            double grams,
+            @Schema(description = "음식과 양을 얼마나 확신하는가. 0~1", example = "0.8")
+            double confidence,
+            @Schema(description = "그 양의 칼로리 추정(kcal). matches 가 비어 있을 때 쓴다", example = "320")
+            Double aiKcal,
+            @Schema(description = "그 양의 단백질 추정(g)", example = "6.5")
+            Double aiProteinG,
+            @Schema(description = "그 양의 탄수화물 추정(g)", example = "68.0")
+            Double aiCarbG,
+            @Schema(description = "그 양의 지방 추정(g)", example = "2.1")
+            Double aiFatG,
+            @Schema(description = "음식 검색 후보. 3개까지, 첫 번째가 기본 선택. 값은 100g · 100ml 기준이라 grams 로 환산해 쓴다")
+            List<FoodCatalogService.FoodView> matches
+    ) {}
 
-    public record PhotoResult(boolean food, List<Candidate> items, boolean catalogReady, int dailyLimit) {}
+    public record PhotoResult(
+            @Schema(description = "사진에서 음식을 찾았는가. false 면 items 는 쓰지 않는다", example = "true")
+            boolean food,
+            List<Candidate> items,
+            @Schema(description = "음식 검색 데이터를 다 읽은 상태였는가. false 면 matches 가 비어 있을 수 있다", example = "true")
+            boolean catalogReady,
+            @Schema(description = "하루에 분석할 수 있는 횟수", example = "10")
+            int dailyLimit
+    ) {}
 
     public PhotoResult analyze(User me, byte[] image) {
         if (image == null || image.length == 0) {
