@@ -3,6 +3,7 @@ package com.ajou.muscleup.service;
 import com.ajou.muscleup.entity.FoodSource;
 import com.ajou.muscleup.entity.User;
 import com.ajou.muscleup.security.RateLimiter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -50,8 +51,24 @@ public class BarcodeService {
      * @param otherNames 같은 바코드에 적힌 다른 이름(드물게 회사가 바코드를 다시 쓴 경우)
      * @param matches    영양값 후보(첫 번째가 가장 잘 맞음). 비면 이름만 채우고 직접 적는다
      */
-    public record BarcodeResult(String barcode, boolean found, String name, String maker, String category,
-                                List<String> otherNames, List<FoodCatalogService.FoodView> matches, boolean catalogReady) {}
+    public record BarcodeResult(
+            @Schema(description = "조회한 바코드 숫자", example = "8801043014809")
+            String barcode,
+            @Schema(description = "바코드 정보에 제품이 있는가. false 면 아래 값은 null 이거나 비어 있다", example = "true")
+            boolean found,
+            @Schema(description = "제품 이름", example = "컵라면")
+            String name,
+            @Schema(description = "회사 이름. (주) · 공장 표기는 뺀 것")
+            String maker,
+            @Schema(description = "식품 유형", example = "유탕면")
+            String category,
+            @Schema(description = "같은 바코드에 적힌 다른 이름. 3개까지")
+            List<String> otherNames,
+            @Schema(description = "영양값 후보. 5개까지, 첫 번째가 가장 잘 맞는다. 비어 있으면 이름만 채우고 영양값은 직접 적는다")
+            List<FoodCatalogService.FoodView> matches,
+            @Schema(description = "음식 검색 데이터를 다 읽은 상태였는가. false 면 후보가 비어 있을 수 있다", example = "true")
+            boolean catalogReady
+    ) {}
 
     private record Cached(List<BarcodeProductSource.Product> rows, Instant until) {}
 

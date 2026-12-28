@@ -8,6 +8,7 @@ import com.ajou.muscleup.entity.User;
 import com.ajou.muscleup.repository.DietGoalRepository;
 import com.ajou.muscleup.repository.MealEntryRepository;
 import com.ajou.muscleup.repository.UserBodyStatsRepository;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -46,18 +47,66 @@ public class DietService {
     private final ApplicationEventPublisher events;
 
     /** source: 빈칸이면 직접 입력(MANUAL), 사진 확인 화면에서 저장하면 PHOTO. 그 밖의 값은 받지 않는다 */
-    public record EntryRequest(LocalDate date, MealType mealType, String name, String amount,
-                               Integer kcal, Double proteinG, Double carbG, Double fatG, DietSource source) {}
+    @Schema(name = "DietEntryRequest")
+    public record EntryRequest(
+            @Schema(description = "먹은 날. YYYY-MM-DD. 새로 넣을 때 비우면 오늘(한국 시간)", example = "2026-12-28")
+            LocalDate date,
+            @Schema(description = "끼니. 새로 넣을 때는 필수", example = "LUNCH")
+            MealType mealType,
+            @Schema(description = "음식 이름. 필수, 60자까지", example = "닭가슴살")
+            String name,
+            @Schema(description = "먹은 양을 적은 글. 30자까지. 숫자로 계산하지 않는다", example = "1팩(100g)")
+            String amount,
+            @Schema(description = "칼로리(kcal). 0~5000", example = "165")
+            Integer kcal,
+            @Schema(description = "단백질(g). 0~500. 소수 첫째 자리로 반올림해 저장한다", example = "31.0")
+            Double proteinG,
+            @Schema(description = "탄수화물(g). 0~500. 소수 첫째 자리로 반올림해 저장한다", example = "0.0")
+            Double carbG,
+            @Schema(description = "지방(g). 0~500. 소수 첫째 자리로 반올림해 저장한다", example = "3.6")
+            Double fatG,
+            @Schema(description = "어디서 온 기록인가. 사진 확인 화면에서 저장할 때만 PHOTO, 그 밖에는 비운다", example = "MANUAL")
+            DietSource source
+    ) {}
 
-    public record EntryView(Long id, LocalDate date, MealType mealType, String name, String amount,
-                            Integer kcal, Double proteinG, Double carbG, Double fatG, DietSource source) {
+    @Schema(name = "DietEntryView")
+    public record EntryView(
+            Long id,
+            @Schema(description = "먹은 날", example = "2026-12-28")
+            LocalDate date,
+            MealType mealType,
+            String name,
+            @Schema(description = "먹은 양을 적은 글. 적지 않았으면 null", example = "1팩(100g)")
+            String amount,
+            @Schema(description = "칼로리(kcal). 적지 않았으면 null", example = "165")
+            Integer kcal,
+            @Schema(description = "단백질(g). 적지 않았으면 null", example = "31.0")
+            Double proteinG,
+            @Schema(description = "탄수화물(g). 적지 않았으면 null", example = "0.0")
+            Double carbG,
+            @Schema(description = "지방(g). 적지 않았으면 null", example = "3.6")
+            Double fatG,
+            @Schema(description = "MANUAL 직접 입력, PHOTO 사진 분석으로 넣은 기록", example = "MANUAL")
+            DietSource source
+    ) {
         static EntryView from(MealEntry e) {
             return new EntryView(e.getId(), e.getEatenOn(), e.getMealType(), e.getName(), e.getAmount(),
                     e.getKcal(), e.getProteinG(), e.getCarbG(), e.getFatG(), e.getSource());
         }
     }
 
-    public record Totals(int kcal, double proteinG, double carbG, double fatG, int count) {
+    public record Totals(
+            @Schema(description = "칼로리 합(kcal). 값을 적지 않은 기록은 0 으로 센다", example = "1850")
+            int kcal,
+            @Schema(description = "단백질 합(g). 소수 첫째 자리까지", example = "112.5")
+            double proteinG,
+            @Schema(description = "탄수화물 합(g). 소수 첫째 자리까지", example = "210.0")
+            double carbG,
+            @Schema(description = "지방 합(g). 소수 첫째 자리까지", example = "52.3")
+            double fatG,
+            @Schema(description = "기록 수", example = "7")
+            int count
+    ) {
         static Totals of(List<MealEntry> entries) {
             int kcal = 0;
             double p = 0, c = 0, f = 0;
@@ -71,16 +120,63 @@ public class DietService {
         }
     }
 
-    public record GoalRequest(Integer kcal, Integer proteinG, Integer carbG, Integer fatG, DietSource source) {}
+    public record GoalRequest(
+            @Schema(description = "하루 칼로리 목표(kcal). 0~10000", example = "2200")
+            Integer kcal,
+            @Schema(description = "하루 단백질 목표(g). 0~1000", example = "120")
+            Integer proteinG,
+            @Schema(description = "하루 탄수화물 목표(g). 0~1500", example = "280")
+            Integer carbG,
+            @Schema(description = "하루 지방 목표(g). 0~1000", example = "60")
+            Integer fatG,
+            @Schema(description = "인바디 분석 결과로 정한 목표면 INBODY, 직접 정했으면 MANUAL 이거나 비운다", example = "MANUAL")
+            DietSource source
+    ) {}
 
     /** saved=false 면 저장된 목표가 없고 체중으로 만든 제안(단백질만) */
-    public record GoalView(Integer kcal, Integer proteinG, Integer carbG, Integer fatG, String source, boolean saved) {}
+    public record GoalView(
+            @Schema(description = "하루 칼로리 목표(kcal). 정하지 않았으면 null", example = "2200")
+            Integer kcal,
+            @Schema(description = "하루 단백질 목표(g). 정하지 않았으면 null", example = "120")
+            Integer proteinG,
+            @Schema(description = "하루 탄수화물 목표(g). 정하지 않았으면 null", example = "280")
+            Integer carbG,
+            @Schema(description = "하루 지방 목표(g). 정하지 않았으면 null", example = "60")
+            Integer fatG,
+            @Schema(description = "MANUAL · INBODY 는 저장한 목표, BODY_STATS 는 체중으로 만든 제안", example = "MANUAL")
+            String source,
+            @Schema(description = "저장한 목표면 true, 제안이면 false", example = "true")
+            boolean saved
+    ) {}
 
-    public record DayView(LocalDate date, LocalDate today, List<EntryView> entries, Totals totals, GoalView goal) {}
+    @Schema(name = "DietDayView")
+    public record DayView(
+            @Schema(description = "조회한 날", example = "2026-12-28")
+            LocalDate date,
+            @Schema(description = "서버가 보는 오늘(한국 시간)", example = "2026-12-28")
+            LocalDate today,
+            @Schema(description = "그날 기록. 끼니 순서(아침 · 점심 · 저녁 · 간식), 같은 끼니 안에서는 적은 순서")
+            List<EntryView> entries,
+            Totals totals,
+            @Schema(description = "저장한 목표나 제안. 둘 다 없으면 null")
+            GoalView goal
+    ) {}
 
     public record DaySummary(LocalDate date, Totals totals) {}
 
-    public record RecentFood(String name, String amount, Integer kcal, Double proteinG, Double carbG, Double fatG) {}
+    public record RecentFood(
+            String name,
+            @Schema(description = "먹은 양을 적은 글. 적지 않았으면 null", example = "1팩(100g)")
+            String amount,
+            @Schema(description = "칼로리(kcal). 적지 않았으면 null", example = "165")
+            Integer kcal,
+            @Schema(description = "단백질(g). 적지 않았으면 null", example = "31.0")
+            Double proteinG,
+            @Schema(description = "탄수화물(g). 적지 않았으면 null", example = "0.0")
+            Double carbG,
+            @Schema(description = "지방(g). 적지 않았으면 null", example = "3.6")
+            Double fatG
+    ) {}
 
     @Transactional(readOnly = true)
     public DayView day(User me, LocalDate date) {

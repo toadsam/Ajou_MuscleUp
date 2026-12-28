@@ -1,6 +1,7 @@
 package com.ajou.muscleup.service;
 
 import com.ajou.muscleup.entity.FoodSource;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -56,11 +57,36 @@ public class FoodCatalogService {
     private record Item(FoodSource source, String name, String maker, String key, boolean ml,
                         float kcal, float protein, float fat, float carb, float serving, float pack) {}
 
-    public record FoodView(Long id, FoodSource source, String name, String maker, String basis,
-                           Double kcal, Double proteinG, Double fatG, Double carbG,
-                           Double servingG, Double packageG) {}
+    public record FoodView(
+            @Schema(description = "검색 데이터 안의 순번", example = "1024")
+            Long id,
+            @Schema(description = "PROCESSED 가공식품(제품), DISH 음식(외식 · 가정식), RAW 원재료", example = "PROCESSED")
+            FoodSource source,
+            String name,
+            @Schema(description = "제조사. 없으면 null")
+            String maker,
+            @Schema(description = "영양값의 기준량. 100g 또는 100ml", example = "100g")
+            String basis,
+            @Schema(description = "기준량(basis)당 칼로리(kcal). 값이 없으면 null", example = "165.0")
+            Double kcal,
+            @Schema(description = "기준량당 단백질(g). 값이 없으면 null", example = "31.0")
+            Double proteinG,
+            @Schema(description = "기준량당 지방(g). 값이 없으면 null", example = "3.6")
+            Double fatG,
+            @Schema(description = "기준량당 탄수화물(g). 값이 없으면 null", example = "0.0")
+            Double carbG,
+            @Schema(description = "1회 섭취참고량. 음식은 1인분. 값이 없으면 null", example = "120.0")
+            Double servingG,
+            @Schema(description = "포장 전체 양. 값이 없으면 null", example = "480.0")
+            Double packageG
+    ) {}
 
-    public record SearchResult(boolean ready, List<FoodView> items) {}
+    public record SearchResult(
+            @Schema(description = "음식 데이터를 다 읽었는가. 서버가 뜬 직후에는 false 일 수 있다", example = "true")
+            boolean ready,
+            @Schema(description = "찾은 음식. 30개까지")
+            List<FoodView> items
+    ) {}
 
     public interface IOSupplier {
         InputStream get() throws IOException;
