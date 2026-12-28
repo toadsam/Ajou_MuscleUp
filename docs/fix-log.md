@@ -24,6 +24,8 @@
 - `config/OpenApiConfig.java`(새 파일): 문서 제목 · 설명, 인증 방식(accessToken 쿠키)을 한 번만 적는다. 문서가 켜졌을 때만 만들어진다.
 - `config/ApiDocsToggleTest.java`(새 파일): 기본값이면 두 주소가 404, 켜면 로그인 없이 200 이고 `/api/character/me` 의 요약 · 쿠키 인증이 들어 있는지.
 - 설명 다는 예시 하나: `controller/CharacterController.java` 의 `GET /api/character/me` 에 `@Operation`(요약 · 설명 · 200/401), 클래스에 `@Tag("캐릭터")`. `dto/character/CharacterProfileResponse.java` 에서 이름만으로 뜻을 알기 어려운 필드 9개에 `@Schema`(설명 · 예시). 동작은 바꾸지 않았다(어노테이션만).
+- 파라미터 설명: `controller/AttendanceController.java` 에서 `month` 를 받는 세 곳(`GET /api/attendance` · `/summary` · `/rankings/monthly-media`)에 `@Parameter`(설명 "YYYY-MM 형식" · 예시 `2026-12`). 문서에는 `string` · 필수로만 나와서 Swagger 에서 `12` 를 넣었다가 400 을 받은 것이 계기다(형식은 `parseMonthOrThrow` 를 열어야 알 수 있었다).
+- 출석 묶음 전체: `AttendanceController` 의 API 11개에 `@Tag("출석")` · `@Operation`(요약 · 코드만 봐서는 모르는 규칙 · 응답 코드) · 날짜 · 주소 · limit 의 `@Parameter`. 요청 · 응답 DTO 4개(`AttendanceUpsertRequest` · `AttendanceLogResponse` · `AttendanceSummaryResponse` · `AttendanceRankingItemResponse`)에 `@Schema`. 설명은 `AttendanceServiceImpl` 을 읽어 확인한 것만 적었다: 오늘 · 어제만 수정, 운동 종류 `weight|cardio|stretch` · 강도 `light|normal|hard`, 응원 10분에 한 번, 신고 1인 1회, 랭킹 limit 1~50 · 2분 캐시, 동시 저장 409. 로그인 없이 열리는 두 개(`GET /share/{slug}` · 응원)는 `@SecurityRequirements` 로 자물쇠를 뗐다. 동작 코드는 바꾸지 않았다.
 
 **확인한 방법**
 - 처음 쓴 "기본값" 테스트가 200 으로 실패했다. 원인: `src/test/resources/application.properties` 가 같은 이름의 운영용 파일을 가려서, 테스트는 운영용 `application.properties` 를 읽지 않는다(로그의 활성 프로필은 `test` 로 정상). 테스트가 `spring.config.location=file:src/main/resources/` 로 운영용 파일을 직접 읽게 고친 뒤 통과.
@@ -31,14 +33,18 @@
 - 로컬(local 프로필, 8081 포트)로 띄워서: `/v3/api-docs` 200, `/swagger-ui.html` 200, 로그인 없는 `/api/character/me` 는 그대로 401. 문서 안에 경로 187개 · API 230개 · 묶음 45개 — 코드에서 센 230개와 같다. `@AuthenticationPrincipal` 같은 내부 인자가 요청 파라미터로 새어 나온 것은 없었다.
 - 브라우저에서 Swagger 화면을 열어 제목 · 설명 · 목록이 나오는 것을 봤다. 콘솔 오류 없음.
 - 설명 예시: `/v3/api-docs` 에서 `/api/character/me` 의 tags=`캐릭터`, summary, 응답 200 · 401, `CharacterProfileResponse` 필드의 description · example 을 확인. 화면에서도 "캐릭터" 묶음이 맨 위에 설명과 함께 나온다(이름을 붙인 묶음이 먼저 온다). 전체 API 수는 그대로 230.
+- 로그인한 채 "Try it out": 같은 브라우저에서 화면(5173)에 로그인한 뒤 8080 의 Swagger 에서 `GET /api/character/me` 를 실행해 200 과 캐릭터 JSON 을 받았다(Authorize 창에는 아무것도 넣지 않음 — 쿠키가 같이 간다). `GET /api/attendance` 는 `month=12` 로 400, `2026-12` 로 200.
+- `month` 설명을 넣은 뒤: `gradlew compileJava` 통과. 서버를 다시 띄워 `/v3/api-docs` 에서 `month` 의 description · example(`2026-12`)을 확인했다. 처음엔 한 곳만 달았고, 그때 달지 않은 `/summary` 의 `month` 는 이름 · 타입 · 필수만 나왔다. 나머지 두 곳에도 단 뒤 세 곳 모두 description · example 이 나온다. 전체 230 그대로. Swagger 화면에서 입력칸에 예시가 채워지는지는 아직 보지 않았다.
 
 **아직 못 한 것**
 - 운영 배포 뒤 `/v3/api-docs` 가 404 인지 확인(운영 프로필이 `local` 이 아니어야 꺼진다).
-- 설명은 `GET /api/character/me` 하나뿐이다. 나머지 229개는 코드에서 읽히는 것(경로 · 필드 · 타입)만 나오고 응답도 200 만 보인다. 핵심 API 부터 같은 모양으로 채운다.
-- 묶음 이름은 "캐릭터" 하나만 붙였다. 나머지 44개는 `activity-controller` 같은 클래스 이름 그대로다.
+- 설명은 캐릭터 조회 1개와 출석 11개에만 있다. 나머지 218개는 코드에서 읽히는 것(경로 · 필드 · 타입)만 나오고 응답도 200 만 보인다. 핵심 API 부터 같은 모양으로 채운다.
+- 묶음 이름은 "캐릭터" · "출석" 둘만 붙였다. 나머지 43개는 `activity-controller` 같은 클래스 이름 그대로다.
 - 응답 형식이 `*/*` 로 나온다(`application/json` 으로 고정하지 않았다).
-- 자물쇠 표시가 로그인 없이 열리는 API 에도 붙는다(전역 설정).
-- Swagger 화면에서 로그인한 채 "Try it out" 호출, 모바일 폭은 보지 않았다(개발자용 화면).
+- 자물쇠 표시가 로그인 없이 열리는 API 에도 붙는다(전역 설정). 출석의 두 개만 뗐다 — 로그인 · 공개 이벤트 등은 그대로다.
+- 출석 묶음: `compileJava` 통과, `ApiDocsToggleTest` 통과. 서버를 다시 띄워 `/v3/api-docs` 에서 11개 모두 tags=`출석` · 요약 · 응답 코드(예: 오늘 출석 200/400/401/409, 공유 끄기 204/400/401/404)와 예시 값이 들어간 것을 확인. 자물쇠는 공유 보기 · 응원 두 개만 떼어졌다. 전체 230 그대로. 실제 동작도 문서와 같다: 로그인 없이 없는 공유 주소 404, 로그인 없는 랭킹 401.
+- 출석 묶음을 넣은 뒤 백엔드 전체 테스트는 다시 돌리지 않았다(문서 테스트만). Swagger 화면에서 출석 묶음을 눈으로 보지 않았다(JSON 으로만).
+- 모바일 폭은 보지 않았다(개발자용 화면).
 - 프론트 검증(`scripts/verify.sh`)은 돌리지 않았다 — 프론트 파일을 건드리지 않았다.
 
 ---
