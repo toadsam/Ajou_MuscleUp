@@ -8,6 +8,7 @@ import com.ajou.muscleup.entity.ShadowHit;
 import com.ajou.muscleup.entity.User;
 import com.ajou.muscleup.repository.AttendanceLogRepository;
 import com.ajou.muscleup.repository.RunSessionRepository;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -61,12 +62,48 @@ public class RunService {
     private final Clock clock;
 
     /** startedAt · endedAt: 시간대가 붙은 시각. durationSec: 멈춘 시간을 뺀 달린 시간. splits: 1km 마다 걸린 초(GPS 만) */
-    public record SaveRequest(OffsetDateTime startedAt, OffsetDateTime endedAt, Integer durationSec, Integer distanceM,
-                              List<Integer> splits, String source, Boolean checkAttendance, String note) {}
+    @Schema(name = "RunSaveRequest")
+    public record SaveRequest(
+            @Schema(description = "시작 시각. 시간대가 붙은 ISO 형식", example = "2026-12-28T10:00:00.000Z")
+            OffsetDateTime startedAt,
+            @Schema(description = "끝 시각. 시간대가 붙은 ISO 형식", example = "2026-12-28T10:30:00.000Z")
+            OffsetDateTime endedAt,
+            @Schema(description = "멈춘 시간을 뺀 달린 시간(초). 60~43200. 비우면 시작부터 끝까지의 시간", example = "1680")
+            Integer durationSec,
+            @Schema(description = "거리(m). 100~100000", example = "5210")
+            Integer distanceM,
+            @Schema(description = "1km 구간마다 걸린 초. 하나는 150~3600. 보낸다면 개수가 거리의 온 km 수와 같거나 하나 적어야 한다. 비워도 된다", example = "[330, 325, 322, 318, 320]")
+            List<Integer> splits,
+            @Schema(description = "GPS 또는 MANUAL(직접 입력). 비우거나 다른 값이면 GPS 로 본다", example = "GPS")
+            String source,
+            @Schema(description = "true 면 출석도 함께 남긴다(러닝 날짜가 오늘이고 오늘 출석이 아직 없을 때만)", example = "true")
+            Boolean checkAttendance,
+            @Schema(description = "메모. 200자를 넘으면 잘라서 저장한다", example = "한강 저녁 러닝")
+            String note) {}
 
-    public record RunView(Long id, LocalDate date, LocalDateTime startedAt, int durationSec, int distanceM, Integer paceSec,
-                          List<Integer> splits, String source, Integer best1kSec, Integer best5kSec, Integer best10kSec,
-                          String note) {
+    public record RunView(
+            Long id,
+            @Schema(description = "러닝 날짜. 시작 시각의 한국 날짜", example = "2026-12-28")
+            LocalDate date,
+            @Schema(description = "시작 시각(한국 시간, 시간대 표시 없음)", example = "2026-12-28T19:00:00")
+            LocalDateTime startedAt,
+            @Schema(description = "달린 시간(초)", example = "1680")
+            int durationSec,
+            @Schema(description = "거리(m)", example = "5210")
+            int distanceM,
+            @Schema(description = "평균 페이스. 1km 에 걸린 초", example = "322")
+            Integer paceSec,
+            @Schema(description = "1km 구간마다 걸린 초. 없으면 빈 배열", example = "[330, 325, 322, 318, 320]")
+            List<Integer> splits,
+            @Schema(description = "GPS 또는 MANUAL(직접 입력)", example = "GPS")
+            String source,
+            @Schema(description = "이 러닝에서 가장 빠른 1km 구간(초). 구간이 없으면 null", example = "318")
+            Integer best1kSec,
+            @Schema(description = "이 러닝에서 이어진 5개 구간 합이 가장 작은 값(초). 구간이 5개보다 적으면 null", example = "1615")
+            Integer best5kSec,
+            @Schema(description = "이 러닝에서 이어진 10개 구간 합이 가장 작은 값(초). 구간이 10개보다 적으면 null")
+            Integer best10kSec,
+            String note) {
         static RunView from(RunSession r) {
             return new RunView(r.getId(), r.getPerformedOn(), r.getStartedAt(), r.getDurationSec(), r.getDistanceM(),
                     pace(r.getDurationSec(), r.getDistanceM()), parseSplits(r.getSplits()), r.getSource(),
@@ -75,16 +112,58 @@ public class RunService {
     }
 
     /** type: DISTANCE(미터) · K1 · K5 · K10(초). previous 가 null 이면 첫 기록 */
-    public record Record(String type, String label, Integer previous, int value) {}
+    @Schema(name = "RunRecord")
+    public record Record(
+            @Schema(description = "DISTANCE(가장 긴 거리) · K1 · K5 · K10(가장 빠른 1km · 5km · 10km)", example = "K5")
+            String type,
+            @Schema(description = "화면에 보일 이름", example = "가장 빠른 5km")
+            String label,
+            @Schema(description = "이전 기록. DISTANCE 는 m, 나머지는 초. 첫 기록이면 null", example = "1650")
+            Integer previous,
+            @Schema(description = "새 기록. 단위는 previous 와 같다", example = "1615")
+            int value) {}
 
     /** rewardBox: 이 출석으로 받은 보상 상자(WEEKLY_GOAL · LUCKY · null) */
-    public record AttendanceResult(boolean created, Integer expEarned, Integer weeklyGoalBonus, String rewardBox) {}
+    @Schema(name = "RunAttendanceResult")
+    public record AttendanceResult(
+            @Schema(description = "이번 저장으로 출석을 새로 남겼으면 true. false 면 나머지 값은 null")
+            boolean created,
+            @Schema(description = "그 출석으로 받은 점수", example = "10")
+            Integer expEarned,
+            @Schema(description = "그 출석으로 주간 목표를 처음 채웠을 때의 보너스(expEarned 에 이미 포함). 아니면 null")
+            Integer weeklyGoalBonus,
+            @Schema(description = "그 출석으로 받은 보상 상자. WEEKLY_GOAL · LUCKY, 없으면 null")
+            String rewardBox) {}
 
     /** shadowCharge: 이 러닝으로 그림자 던전에 모인 힘(힘 1 미만이면 null) */
-    public record SaveResult(RunView run, List<Record> records, int points, AttendanceResult attendance, ShadowChargeResponse shadowCharge) {}
+    @Schema(name = "RunSaveResult")
+    public record SaveResult(
+            RunView run,
+            @Schema(description = "이 러닝으로 깬 기록(없으면 빈 배열)")
+            List<Record> records,
+            @Schema(description = "기록으로 받은 점수. 하나에 5점, 하루 10점까지. 출석 점수는 attendance 에 따로 있다", example = "5")
+            int points,
+            AttendanceResult attendance,
+            @Schema(description = "이 러닝으로 그림자 던전에 모인 힘. 없으면 null")
+            ShadowChargeResponse shadowCharge) {}
 
-    public record Records(Integer longestM, Integer best1kSec, Integer best5kSec, Integer best10kSec,
-                          int weekDistanceM, int weekRuns, int monthDistanceM, int monthRuns, int totalDistanceM) {}
+    public record Records(
+            @Schema(description = "가장 긴 거리(m). 1km 이상 달린 적이 없으면 null", example = "10230")
+            Integer longestM,
+            @Schema(description = "가장 빠른 1km(초). 없으면 null", example = "298")
+            Integer best1kSec,
+            @Schema(description = "가장 빠른 5km(초). 없으면 null", example = "1615")
+            Integer best5kSec,
+            @Schema(description = "가장 빠른 10km(초). 없으면 null", example = "3390")
+            Integer best10kSec,
+            @Schema(description = "이번 주(월요일부터) 달린 거리(m)", example = "15400")
+            int weekDistanceM,
+            int weekRuns,
+            @Schema(description = "이번 달 달린 거리(m)", example = "62300")
+            int monthDistanceM,
+            int monthRuns,
+            @Schema(description = "지금까지 달린 거리 합(m)", example = "482000")
+            int totalDistanceM) {}
 
     @Transactional
     public SaveResult save(User me, String email, SaveRequest req) {
