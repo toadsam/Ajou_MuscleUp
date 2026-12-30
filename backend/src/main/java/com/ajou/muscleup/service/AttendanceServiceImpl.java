@@ -52,12 +52,12 @@ public class AttendanceServiceImpl implements AttendanceService {
     private static final int RANKING_MAX_LIMIT = 50;
     private static final List<String> ALLOWED_TYPES = List.of("weight", "cardio", "stretch");
     private static final Set<String> ALLOWED_INTENSITIES = Set.of("light", "normal", "hard");
-    private static final Map<String, Integer> INTENSITY_POINTS = Map.of(
-            "light", 1,
-            "normal", 2,
-            "hard", 3
-    );
-    private static final List<String> MEMO_KEYWORDS = List.of("PR", "deadlift", "squat", "bench", "record");
+    /**
+     * 운동한 날 출석의 기본 점수. 예전에는 5점에 강도(1~3) · 메모(1) · 메모 속 영어 키워드(최대 3)를 더했는데,
+     * 출석 화면에서 그 입력을 없애면서(#94) 받을 길이 사라진 점수를 기본에 2점 얹었다(강도 "보통"만큼).
+     * 강도 · 메모는 예전 화면이 보내면 저장은 하지만 점수에는 넣지 않는다.
+     */
+    private static final int BASE_POINTS = 7;
 
     private final AttendanceLogRepository attendanceLogRepository;
     private final UserRepository userRepository;
@@ -442,7 +442,7 @@ public class AttendanceServiceImpl implements AttendanceService {
                 .build();
         AttendanceLog saved = attendanceLogRepository.save(log);
 
-        int pointsEarned = input.didWorkout() ? calculatePointsEarned(user, date, input, request.getMemo()) : 0;
+        int pointsEarned = input.didWorkout() ? calculatePointsEarned(user, date, input) : 0;
         return new UpsertResult(saved, false, input.didWorkout(), pointsEarned);
     }
 
@@ -597,20 +597,10 @@ public class AttendanceServiceImpl implements AttendanceService {
         return String.join("\n", normalized);
     }
 
-    private int calculatePointsEarned(User user, LocalDate date, AttendanceInput input, String memo) {
-        int points = 0;
-        points += 5;
+    /** 운동한 날 출석 점수 = 기본 + 운동 종류 수(최대 3) + 사진 · 영상이 있으면 1 + 연속 출석 보너스. */
+    private int calculatePointsEarned(User user, LocalDate date, AttendanceInput input) {
+        int points = BASE_POINTS;
         points += input.workoutTypes().size();
-
-        if (input.workoutIntensity() != null) {
-            points += INTENSITY_POINTS.getOrDefault(input.workoutIntensity(), 0);
-        }
-
-        String normalizedMemo = normalizeMemo(memo);
-        if (normalizedMemo != null) {
-            points += 1;
-            points += countKeywordBonus(normalizedMemo);
-        }
 
         if (input.mediaUrlsCsv() != null) {
             points += 1;
@@ -619,17 +609,6 @@ public class AttendanceServiceImpl implements AttendanceService {
         int streak = calculateStreakForDate(user, date);
         points += streakBonus(streak);
         return points;
-    }
-
-    private int countKeywordBonus(String memo) {
-        int bonus = 0;
-        String lower = memo.toLowerCase();
-        for (String keyword : MEMO_KEYWORDS) {
-            if (lower.contains(keyword.toLowerCase())) {
-                bonus += 1;
-            }
-        }
-        return Math.min(bonus, 3);
     }
 
     private int streakBonus(int streak) {

@@ -12,7 +12,7 @@ public class AttendanceUpsertRequest {
     @NotNull
     private Boolean didWorkout;
 
-    @Schema(description = "본인만 보는 메모. 200자까지", example = "하체 한 날")
+    @Schema(description = "본인만 보는 메모. 200자까지. 출석 화면에서는 입력란을 없앴고(#94) 점수에 넣지 않는다", example = "하체 한 날")
     @Size(max = 200)
     private String memo;
 
@@ -24,7 +24,7 @@ public class AttendanceUpsertRequest {
     @Size(max = 3)
     private List<String> workoutTypes;
 
-    @Schema(description = "운동 강도. light · normal · hard 중 하나. 비워도 된다", example = "normal")
+    @Schema(description = "운동 강도. light · normal · hard 중 하나. 비워도 된다. 출석 화면에서는 입력란을 없앴고(#94) 점수에 넣지 않는다", example = "normal")
     @Size(max = 16)
     private String workoutIntensity;
 
