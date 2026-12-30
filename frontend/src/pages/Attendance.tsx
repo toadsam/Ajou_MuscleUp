@@ -45,7 +45,6 @@ type RankingItem = { userId: number; nickname: string; score: number };
 
 type Toast = { type: "success" | "error"; message: string; expEarned?: number | null };
 type WorkoutOption = { id: string; label: string; icon: string; hint: string };
-type IntensityOption = { id: string; label: string; tag: string; power: number };
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const withBase = (url: string) => (url?.startsWith("http") ? url : `${API_BASE}${url}`);
@@ -57,20 +56,9 @@ const WORKOUT_TYPES: WorkoutOption[] = [
   { id: "stretch", label: "스트레칭", icon: "S", hint: "회복 모드" },
 ];
 
-const INTENSITIES: IntensityOption[] = [
-  { id: "light", label: "가벼움", tag: "회복", power: 1 },
-  { id: "normal", label: "보통", tag: "루틴", power: 2 },
-  { id: "hard", label: "강함", tag: "도전", power: 3 },
-];
-
-const MEMO_KEYWORDS = ["3대", "갱신", "PR", "데드", "스쿼트"] as const;
+// 서버(AttendanceServiceImpl.BASE_POINTS)와 같은 값. 예상 EXP 를 보여 줄 때만 쓴다.
+const BASE_EXP = 7;
 const STREAK_MILESTONES = [3, 7, 14, 30];
-const SHARE_COMMENT_TEMPLATES = [
-  "오늘도 루틴 완료. 내일도 간다.",
-  "기록이 쌓이면 결과가 된다.",
-  "작은 출석이 큰 변화를 만든다.",
-];
-
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const url = API_BASE ? `${API_BASE}${path}` : path;
   const res = await fetch(url, {
@@ -222,9 +210,6 @@ export default function Attendance() {
   const [toast, setToast] = useState<Toast | null>(null);
   const [didWorkout, setDidWorkout] = useState(true);
   const [workoutTypes, setWorkoutTypes] = useState<string[]>([]);
-  const [workoutIntensity, setWorkoutIntensity] = useState<string | null>(null);
-  const [memo, setMemo] = useState("");
-  const [shareComment, setShareComment] = useState("");
   const [mediaUrls, setMediaUrls] = useState<string[]>([]);
   // 오늘 기록이 이미 있으면 맨 위에 요약만 보여 주고, "기록 고치기"를 눌렀을 때만 입력 폼을 편다.
   const [editingToday, setEditingToday] = useState(false);
@@ -234,7 +219,6 @@ export default function Attendance() {
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const [weeklyRank, setWeeklyRank] = useState<RankingItem[]>([]);
   const [mediaRank, setMediaRank] = useState<RankingItem[]>([]);
-  const [mobileStep, setMobileStep] = useState<"record" | "media" | "share">("record");
   const [showCalendarCard, setShowCalendarCard] = useState(false);
   const [showInsightCards, setShowInsightCards] = useState(false);
   // 표현용: 저장이 끝날 때마다 1 씩 올라가 원판 '철컥' 연출을 다시 재생한다.
@@ -288,25 +272,18 @@ export default function Attendance() {
   useEffect(() => {
     if (todayLog) {
       setDidWorkout(todayLog.didWorkout);
-      setMemo(todayLog.memo ?? "");
-      setShareComment(todayLog.shareComment ?? "");
       setWorkoutTypes(todayLog.workoutTypes ?? []);
-      setWorkoutIntensity(todayLog.workoutIntensity ?? null);
       setMediaUrls(todayLog.mediaUrls ?? []);
       return;
     }
     setDidWorkout(true);
-    setMemo("");
-    setShareComment("");
     setWorkoutTypes([]);
-    setWorkoutIntensity(null);
     setMediaUrls([]);
   }, [todayLog]);
 
   useEffect(() => {
     if (!didWorkout) {
       setWorkoutTypes([]);
-      setWorkoutIntensity(null);
     }
   }, [didWorkout]);
 
@@ -339,8 +316,6 @@ export default function Attendance() {
   const weekStats = useMemo(() => {
     const start = startOfWeek(new Date());
     const typeCounts: Record<string, number> = { weight: 0, cardio: 0, stretch: 0 };
-    let intensityTotal = 0;
-    let intensityCount = 0;
     let workoutDays = 0;
 
     const days = Array.from({ length: 7 }, (_, idx) => {
@@ -353,21 +328,13 @@ export default function Attendance() {
         (log.workoutTypes ?? []).forEach((type) => {
           if (typeCounts[type] !== undefined) typeCounts[type] += 1;
         });
-        if (log.workoutIntensity) {
-          const intensity = INTENSITIES.find((item) => item.id === log.workoutIntensity);
-          if (intensity) {
-            intensityTotal += intensity.power;
-            intensityCount += 1;
-          }
-        }
       }
       return { key, log };
     });
 
     const mostType = Object.entries(typeCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
-    const avgIntensity = intensityCount ? intensityTotal / intensityCount : 0;
 
-    return { days, workoutDays, mostType, avgIntensity };
+    return { days, workoutDays, mostType };
   }, [logMap]);
 
   const showToast = (next: Toast) => {
@@ -383,11 +350,12 @@ export default function Attendance() {
         method: hasTodayLog ? "PUT" : "POST",
         body: JSON.stringify({
           didWorkout,
-          memo: memo.trim() || null,
-          shareComment: shareComment.trim() || null,
           workoutTypes: didWorkout ? workoutTypes : [],
-          workoutIntensity: didWorkout ? workoutIntensity : null,
           mediaUrls,
+          // 메모 · 자랑 멘트 · 강도는 입력란을 없앴다(#94). 예전에 적어 둔 값이 수정 저장으로 지워지지 않게 그대로 돌려보낸다.
+          memo: todayLog?.memo ?? null,
+          shareComment: todayLog?.shareComment ?? null,
+          workoutIntensity: didWorkout ? todayLog?.workoutIntensity ?? null : null,
         }),
       });
       setTodayLog((prev) => ({ ...(prev ?? {}), ...res, date: todayKey }));
@@ -496,46 +464,29 @@ export default function Attendance() {
     setWorkoutTypes((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id].slice(0, 3)));
   };
 
-  const keywordMatches = useMemo(() => {
-    if (!memo.trim()) return [] as string[];
-    return MEMO_KEYWORDS.filter((keyword) => memo.includes(keyword));
-  }, [memo]);
-
   const currentStreak = summary?.currentStreak ?? 0;
   const bestStreak = summary?.bestStreakInMonth ?? 0;
   const nextMilestone = STREAK_MILESTONES.find((milestone) => milestone > currentStreak) ?? 30;
   const streakProgress = Math.min(currentStreak / nextMilestone, 1);
   const projectedStreak = hasTodayLog ? currentStreak : currentStreak + (didWorkout ? 1 : 0);
 
+  // 서버 규칙과 같다: 기본 + 운동 종류 수 + 사진 · 영상 1 + 연속 출석 보너스
   const estimatedExp = useMemo(() => {
     if (hasTodayLog || !didWorkout) return 0;
-    const base = 5;
-    const typeBonus = workoutTypes.length;
-    const intensityBonus = workoutIntensity ? INTENSITIES.find((item) => item.id === workoutIntensity)?.power ?? 0 : 0;
-    const memoBonus = memo.trim() ? 1 : 0;
-    const keywordBonus = Math.min(keywordMatches.length, 3);
     const mediaBonus = mediaUrls.length > 0 ? 1 : 0;
-    return base + typeBonus + intensityBonus + memoBonus + keywordBonus + mediaBonus + streakBonus(projectedStreak);
-  }, [didWorkout, workoutTypes, workoutIntensity, memo, keywordMatches.length, projectedStreak, hasTodayLog, mediaUrls.length]);
-
-  const jumpTo = (id: "att-record" | "att-media" | "att-share") => {
-    setMobileStep(id === "att-record" ? "record" : id === "att-media" ? "media" : "share");
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+    return BASE_EXP + workoutTypes.length + mediaBonus + streakBonus(projectedStreak);
+  }, [didWorkout, workoutTypes, projectedStreak, hasTodayLog, mediaUrls.length]);
 
   const titleLabel = `${month.getFullYear()}년 ${String(month.getMonth() + 1).padStart(2, "0")}월`;
 
   const todayDidWorkout = Boolean(todayLog?.didWorkout);
   const toggleIndex = didWorkout ? 0 : 1;
-  const stepIndex = mobileStep === "record" ? 0 : mobileStep === "media" ? 1 : 2;
 
   const todayDoneSummary = (() => {
     if (!todayLog) return "";
     if (!todayLog.didWorkout) return "오늘은 쉬는 날로 기록했어요.";
     const types = (todayLog.workoutTypes ?? []).map((type) => WORKOUT_TYPES.find((item) => item.id === type)?.label ?? type);
-    const intensity = INTENSITIES.find((item) => item.id === todayLog.workoutIntensity)?.label;
-    const parts = [types.join(" · "), intensity ? `강도 ${intensity}` : "", todayLog.expEarned ? `EXP +${todayLog.expEarned}` : ""].filter(Boolean);
+    const parts = [types.join(" · "), todayLog.expEarned ? `EXP +${todayLog.expEarned}` : ""].filter(Boolean);
     return parts.length ? parts.join(" / ") : "오늘 운동을 기록했어요.";
   })();
 
@@ -566,7 +517,7 @@ export default function Attendance() {
         <header className="attendance-hero dg-rise">
           <p className="attendance-eyebrow">오늘의 출석</p>
           <h1>출석 체크</h1>
-          <p>운동 기록과 사진/영상을 함께 저장하고, 바로 자랑 링크로 공유해보세요.</p>
+          <p>오늘 운동했는지 고르고 저장하면 끝이에요.</p>
         </header>
 
         {/* 출석 입력은 맨 위. 오늘 이미 기록했으면 요약만 보여 주고 "기록 고치기"로 폼을 연다. */}
@@ -595,11 +546,11 @@ export default function Attendance() {
             </div>
           </div>
         ) : (
-          <div className={`attendance-card dg-steel action-card ${mobileStep === "share" ? "has-mobile-save-gap" : ""}`}>
+          <div className="attendance-card dg-steel action-card has-mobile-save-gap">
             <div className="action-header">
               <div>
                 <h2>{hasTodayLog ? "오늘 기록 고치기" : "오늘의 운동 체크"}</h2>
-                <p>기록 + 사진/영상까지 남기고 자랑 링크를 만들어보세요.</p>
+                <p>운동 종류와 사진은 골라도, 안 골라도 돼요.</p>
               </div>
               <div key={didWorkout ? "on" : "off"} className={`status-pill dg-chip dg-pop ${didWorkout ? "active" : "rest"}`}>
                 {didWorkout ? "운동 완료" : "휴식"}
@@ -611,20 +562,7 @@ export default function Attendance() {
               )}
             </div>
 
-            <div className="attendance-mobile-steps" style={{ "--i": stepIndex } as CSSProperties}>
-              <span className="step-slider" aria-hidden="true" />
-              <button type="button" onClick={() => jumpTo("att-record")} className={`step-btn ${mobileStep === "record" ? "active" : ""}`}>
-                1단계 기록
-              </button>
-              <button type="button" onClick={() => jumpTo("att-media")} className={`step-btn ${mobileStep === "media" ? "active" : ""}`}>
-                2단계 미디어
-              </button>
-              <button type="button" onClick={() => jumpTo("att-share")} className={`step-btn ${mobileStep === "share" ? "active" : ""}`}>
-                3단계 공유
-              </button>
-            </div>
-
-            <div id="att-record" className={`stack-section ${mobileStep !== "record" ? "step-mobile-hidden" : ""}`}>
+            <div className="stack-section">
             <div className="action-row">
               <div className={`toggle-group ${didWorkout ? "" : "is-rest"}`} style={{ "--i": toggleIndex } as CSSProperties}>
                 <span className="toggle-slider" aria-hidden="true" />
@@ -653,68 +591,8 @@ export default function Attendance() {
               })}
             </div>
 
-            <div className={`intensity-row ${!didWorkout ? "disabled" : ""}`}>
-              {INTENSITIES.map((option) => {
-                const active = workoutIntensity === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    onClick={() => setWorkoutIntensity(option.id)}
-                    className={`intensity-chip ${active ? "active" : ""}`}
-                    disabled={!didWorkout}
-                    aria-pressed={active}
-                  >
-                    <span className="power-meter" aria-hidden="true">
-                      {[1, 2, 3].map((level) => (
-                        <i key={level} className={level <= option.power ? "on" : ""} />
-                      ))}
-                    </span>
-                    <span className="chip-text"><strong>{option.label}</strong><small>{option.tag}</small></span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="memo-block memo-board dg-whiteboard">
-              <textarea value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={200} rows={3} placeholder="오늘 운동 한 줄 요약" />
-              <div className="memo-meta">
-                <span className="font-num">{memo.length}/200</span>
-                <span className="keyword-tag">
-                  보너스 키워드:{" "}
-                  {keywordMatches.length
-                    ? keywordMatches.map((keyword) => (
-                        <span key={keyword} className="keyword-chip dg-pop">{keyword}</span>
-                      ))
-                    : "-"}
-                </span>
-              </div>
-            </div>
-
-            <div className="memo-block">
-              <textarea value={shareComment} onChange={(e) => setShareComment(e.target.value)} maxLength={280} rows={2} placeholder="공유할 자랑 멘트 (선택)" />
-              <div className="memo-meta">
-                <span className="font-num">{shareComment.length}/280</span>
-                <div className="flex flex-wrap gap-2">
-                  {SHARE_COMMENT_TEMPLATES.map((template) => (
-                    <button
-                      key={template}
-                      type="button"
-                      onClick={() => setShareComment(template)}
-                      className={`template-chip ${shareComment === template ? "active" : ""}`}
-                    >
-                      {template}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            </div>
-
-            <div id="att-media" className={`stack-section ${mobileStep !== "media" ? "step-mobile-hidden" : ""}`}>
             <div className="space-y-3">
-              <p className="text-sm text-steel-300">사진/영상 첨부 (최대 10개)</p>
-              <p className="text-xs text-emerald-300">사진 없이도 출석 기록과 공유가 가능합니다.</p>
+              <p className="text-sm text-steel-300">사진 · 영상 (선택, 최대 10개) · 올리면 EXP +1</p>
               <UploadDropzone
                 onUploaded={(url) => setMediaUrls((prev) => (prev.length >= 10 ? prev : [...prev, url]))}
                 accept="image/*,video/*"
@@ -738,9 +616,6 @@ export default function Attendance() {
               )}
             </div>
 
-            </div>
-
-            <div id="att-share" className={`stack-section ${mobileStep !== "share" ? "step-mobile-hidden" : ""}`}>
             <div className="action-footer">
               <div className="att-rack">
                 <div key={`bar-${plateKey}`} className={`att-bar ${plateKey ? "landed" : ""}`} aria-hidden="true">
@@ -781,7 +656,7 @@ export default function Attendance() {
             {todayLog && shareActions}
             </div>
 
-            <div className={`mobile-save-bar ${mobileStep === "share" ? "show" : ""}`}>
+            <div className="mobile-save-bar">
               <div className="mobile-save-meta">
                 <strong className="font-num">{didWorkout ? `EXP +${estimatedExp}` : "휴식 모드"}</strong>
                 <span>{hasTodayLog ? "오늘 기록 수정" : "오늘 기록 저장"}</span>
@@ -948,7 +823,6 @@ export default function Attendance() {
               </div>
               <div className="weekly-row"><span>이번 주 출석</span><strong className="font-num"><CountUp value={weekStats.workoutDays} duration={600} /> / 7</strong></div>
               <div className="weekly-row"><span>가장 많이 한 운동</span><strong>{weekStats.mostType ? WORKOUT_TYPES.find((item) => item.id === weekStats.mostType)?.label : "-"}</strong></div>
-              <div className="weekly-row"><span>평균 강도</span><strong>{weekStats.avgIntensity ? INTENSITIES[Math.round(weekStats.avgIntensity) - 1]?.label : "-"}</strong></div>
             </div>
             <div className="attendance-card dg-steel weekly-card">
               <h3>주간 연속출석 랭킹</h3>
@@ -1011,9 +885,9 @@ export default function Attendance() {
                 </span>
               ))}
             </div>
-            <div className="log-memo dg-whiteboard whitespace-pre-line">
-              {selectedLog.memo?.trim() || "메모 없음"}
-            </div>
+            {selectedLog.memo?.trim() && (
+              <div className="log-memo dg-whiteboard whitespace-pre-line">{selectedLog.memo}</div>
+            )}
             {(selectedLog.mediaUrls?.length ?? 0) > 0 && (
               <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                 {(selectedLog.mediaUrls ?? []).map((rawUrl, idx) => {
