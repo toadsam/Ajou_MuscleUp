@@ -43,6 +43,7 @@ public class AttendanceController {
 
                     - 응답의 `expEarned` · `characterChange` · `eventProgress` · `rewardBox` 등은 이번 요청으로 생긴 변화다. \
                     같은 내용을 다시 보내면 점수는 0 이다.
+                    - 운동한 날의 점수: 기본 7 + 운동 종류 수(최대 3) + 사진 · 영상이 있으면 1 + 연속 출석 보너스. 강도 · 메모는 점수에 넣지 않는다.
                     - `didWorkout` 이 false 면 운동 종류 · 강도는 저장하지 않는다.
                     """,
             responses = {
