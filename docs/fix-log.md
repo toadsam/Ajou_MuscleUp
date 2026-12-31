@@ -36,6 +36,31 @@
 
 ---
 
+## 2027-01-01 · 출석의 강도 · 자랑 멘트 칸을 DB 에서 지우기 — `V8` (#94 후속, 칸 지우기 2/2)
+
+**불편** 코드는 어제(PR #126)부터 두 칸을 쓰지 않는데 DB 에는 칸이 남아 있었다.
+
+**원인** 칸 지우기를 둘로 나눴다. 코드부터 그 칸을 안 쓰게 해서 배포하고(되돌릴 수 있음), 그다음에 칸을 지운다(되돌릴 수 없음). 한 번에 하면 배포 중에 예전 서버가 사라진 칸을 읽다가 오류가 난다.
+
+**고친 방법**
+- 새 이전 파일 `db/migration/postgresql/V8__drop_attendance_intensity_share_comment.sql`: `attendance_logs` 에서 `workout_intensity` · `share_comment` 를 `DROP COLUMN IF EXISTS`. 두 칸에는 인덱스 · 제약이 없다(V0 에서 확인). `memo` 는 남긴다.
+- `db/migration/README.md` 에 "칸을 지울 때(PR 두 번)" 절을 넣었다.
+- 코드 변경은 없다. Flyway 로 표 모양을 바꾼 첫 사례다(#85 뒤).
+
+**확인한 방법**
+- 저장소 전체에서 두 칸 이름을 찾았다: V0(기준선)과, 예전 화면이 강도를 보내도 무시하는지 보는 테스트 한 곳뿐.
+- 백엔드 전체 테스트 151개 통과. 테스트 DB 로그에 `Migrating schema "public" to version "8 - ..."` · `Successfully applied 9 migrations`.
+- 운영과 같은 DB 에서 연습: 임시 PostgreSQL 18 에 운영 구조 + 백업에서 꺼낸 실제 운영 Flyway 기록(0~7)을 올리고, 두 칸에 값이 든 시험용 출석 3건을 넣은 뒤 `prod` 프로필로 서버를 띄웠다.
+  - `Successfully validated 10 migrations` → `Current version: 7` → `Migrating ... to version "8"` → `Successfully applied 1 migration`(0.015초) → `Started BackendApplication`
+  - 칸 18 → 16, 두 칸 없음. 행 3건 · 메모 3건 · 응원 수 그대로. 공유 응답 200.
+- 로컬 DB: 서버를 다시 띄워 V8 적용, `/ping` · `/api/gyms` 200.
+
+**아직 못 한 것**
+- 실제 운영 배포. 머지하면 운영 DB 에서 두 칸의 값이 사라지고 되돌릴 수 없다. 운영에 값이 몇 건 있는지는 세지 않았다(2026-12-31 백업 파일에는 들어 있다).
+- 연습은 구조만 운영과 같고 데이터는 시험용 3건이다. `attendance_logs` 가 작은 표라 잠금 시간은 문제 되지 않을 것으로 보지만 운영에서 재지는 않았다.
+
+---
+
 ## 2026-12-31 · 가입 신청 목록에 신청자 이메일이 실렸다 — 응답과 화면에서 빼기 (#76)
 
 **불편**
