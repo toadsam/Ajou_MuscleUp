@@ -30,6 +30,16 @@ export default function ChibiAvatar({ seed, mbti, size = 144, tank, ...spec }: P
       {art.runs.map((r) => (
         <rect key={`${r.x}:${r.y}`} x={r.x * CELL} y={r.y * CELL} width={r.w * CELL} height={CELL} fill={r.color} />
       ))}
+      {art.buddy && (
+        <g className={art.buddy.mood === "happy" ? "pxa-buddy-hop" : undefined}>
+          {art.buddy.runs.map((r) => (
+            <rect key={`b${r.x}:${r.y}`} x={r.x * CELL} y={r.y * CELL} width={r.w * CELL} height={CELL} fill={r.color} />
+          ))}
+        </g>
+      )}
+      {(art.lids ?? []).map((lid, i) => (
+        <rect key={`lid-${i}`} className="pxa-blink" x={lid.x * CELL} y={lid.y * CELL} width={lid.w * CELL} height={lid.h * CELL} fill={lid.color} />
+      ))}
       {art.effects.map((fx, i) => (
         <rect key={`fx-${i}`} x={fx.x * CELL} y={fx.y * CELL} width={fx.w * CELL} height={fx.h * CELL} fill={fx.color} className={fx.className || undefined} />
       ))}
