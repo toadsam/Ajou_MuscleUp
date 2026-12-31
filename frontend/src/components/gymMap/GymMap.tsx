@@ -5,6 +5,7 @@ import { DUNGEON_PATH } from "../../lib/shadow";
 import { barbellWeight } from "../gym/plates";
 import { logEvent } from "../../utils/analytics";
 import AvatarRenderer from "../avatar/AvatarRenderer";
+import { buddyPlateOf } from "../avatar/chibiArt";
 import type { SpriteShape } from "./engine";
 import { loadGuestCharacter, saveGuestCharacter, type GuestCharacter } from "./guestCharacter";
 import {
@@ -180,10 +181,13 @@ export default function GymMap(props: Props) {
     const base = toneForMbti(mbti);
     return !isGuest && myTank ? { ...base, tank: myTank } : base;
   }, [mbti, isGuest, myTank]);
-  const shape = useMemo<SpriteShape | null>(() => (isGuest ? { hair: 0, female: guestFemale, stage: 1 } : (myShape ?? null)), [isGuest, guestFemale, myShape]);
+  const shape = useMemo<SpriteShape | null>(() => (isGuest ? { hair: 0, female: guestFemale, stage: 1, buddy: buddyPlateOf(0) } : (myShape ?? null)), [isGuest, guestFemale, myShape]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const meRef = useRef<HTMLDivElement>(null);
+  // 머리 위 근근이가 있으면 "나" 이름표를 그만큼(지도 3칸) 올린다
+  const buddyLift = useRef(0);
+  buddyLift.current = shape?.buddy ? 3 : 0;
   const mapRef = useRef<GymMapController | null>(null);
   const celebratedRef = useRef(false);
   const [zone, setZone] = useState<MapZone | null>(null);
@@ -300,7 +304,7 @@ export default function GymMap(props: Props) {
           const el = meRef.current;
           if (!el) return;
           el.style.left = `${(x / MAP_W) * 100}%`;
-          el.style.top = `${(y / MAP_H) * 100}%`;
+          el.style.top = `${((y - buddyLift.current) / MAP_H) * 100}%`;
         },
         onNpcs: (pos) => {
           for (const id of NPC_IDS) {

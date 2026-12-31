@@ -111,7 +111,8 @@ export function toneForMbti(mbti?: string | null): Tone {
  * 작은 그림의 사람마다 다른 모양 — 큰 카드 그림(chibiArt)과 같은 값에서 온다(avatar/spriteShape.ts).
  * hair 머리 모양(시드 0..), female 여자(긴 머리 · 똥머리), stage 몸 단계 0~5, band 머리띠 색(티어 다이아 이상)
  */
-export type SpriteShape = { hair: number; female: boolean; stage: number; band?: string | null };
+/** buddy: 머리 위 근근이(원판 색 · 장수 = 티어). 큰 그림(chibiArt buildBuddy)과 같은 규칙 */
+export type SpriteShape = { hair: number; female: boolean; stage: number; band?: string | null; buddy?: { color: string; count: number } | null };
 /** h 머리 · s 피부 · k 눈(잉크) · r 민소매 · b 반바지 · w 흰색(신발 · 눈 반짝임) · p 볼(없으면 피부색) · shape 사람마다 다른 모양(없으면 기본) */
 export type Pal = Record<"h" | "s" | "k" | "r" | "b" | "w", string> & { p?: string; shape?: SpriteShape | null };
 export const BLUSH = "#EE9C86";
@@ -615,6 +616,12 @@ function charCells(o: CharOpts, sh: SpriteShape | null | undefined): [number, nu
   else if (!female && hair === 1) headRows.push([-1, 0, ".h..h.h.h."]); // 삐죽 머리
   else if (!female && hair === 2) headRows.push([-1, 0, "..hhhhh..."]); // 높은 앞머리
   rows.push(...headRows);
+  // 머리 위 근근이(g 원판 · w 몸 · k 눈): 머리와 같이 내려앉는다. 바를 머리 위로 들거나 목에 멜 때는 그리지 않는다
+  if (sh?.buddy && !o.over && o.pose !== "squat" && o.pose !== "cheer") {
+    const two = sh.buddy.count >= 2;
+    const face = o.back ? "wwww" : "kwwk";
+    rows.push([-3, 2, "g....g"], two ? [-2, 1, `gg${face}gg`] : [-2, 2, `g${face}g`], two ? [-1, 1, "ggwwwwgg"] : [-1, 2, "gwwwwg"]);
+  }
   const pose = o.pose ?? null;
   const f = o.poseFrame ?? 0;
   // 꾸벅(gg 장면 1)은 머리를 두 칸, 착지 · 숨쉬기는 한 칸 내려앉힌다
@@ -674,7 +681,7 @@ export function drawChar(g: CanvasRenderingContext2D, x: number, y0: number, pal
     fill(g, x + 13, y - 8, 4, 11, C.ink);
   }
   for (const [cx, cy, ch] of cells) {
-    g.fillStyle = ch === "p" ? (pal.p ?? pal.s) : ch === "d" ? (pal.shape?.band ?? pal.h) : (pal[ch as "h" | "s" | "k" | "r" | "b" | "w"] ?? pal.s);
+    g.fillStyle = ch === "p" ? (pal.p ?? pal.s) : ch === "d" ? (pal.shape?.band ?? pal.h) : ch === "g" ? (pal.shape?.buddy?.color ?? C.red) : (pal[ch as "h" | "s" | "k" | "r" | "b" | "w"] ?? pal.s);
     g.fillRect(x + cx, y + cy, 1, 1);
   }
   if (o.over) {
