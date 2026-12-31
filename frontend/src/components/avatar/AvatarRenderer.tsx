@@ -1,14 +1,14 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { resolveSeedFeatures } from "./seed";
 import { CELL, buildPixelAvatar, type Pose, type PixelAction, type PixelAvatarSpec } from "./pixelAvatar";
-import { CHIBI_FRONT_KINDS, bodyStageOf, buildChibi, tierStepOf, type ChibiExpression, type ChibiSpec } from "./chibiArt";
+import { CHIBI_FRONT_KINDS, buildChibi, tierStepOf, type ChibiExpression } from "./chibiArt";
 import type { AvatarSeed, CharacterTier, GrowthParams } from "./types";
 import { defaultGrowthParams } from "./types";
 import { TIER_PRESETS } from "./tierPreset";
 import type { AvatarCustomization } from "../../utils/avatarCustomization";
 import { amplifyGrowthParams, type EvolutionBranch } from "../../utils/evolutionProgress";
 import { AVATAR_APPEARANCE_EVENT, loadAppearanceBySeed } from "../../utils/avatarAppearanceState";
-import { temperament } from "./mbti";
+import { BRANCH_COLOR, resolveLook } from "./look";
 import "./avatar.css";
 
 type Props = {
@@ -44,23 +44,6 @@ type Props = {
   buddy?: boolean;
   /** false 면 "휴식 중" · "경고" · "다시 시작해요" 띠와 지친 표정을 끈다(축하 창 속 캐릭터) */
   banner?: boolean;
-};
-
-// 피부·머리 색은 MBTI 를 따르고, 민소매 색은 원판 팔레트에서 고른다.
-const mbtiTone = (mbti?: string | null) => {
-  const v = (mbti ?? "").toUpperCase();
-  if (temperament(v) === "NT") return { skin: "#f3c7a9", tank: "#2F6FD0", hair: "#1e293b" };
-  if (temperament(v) === "NF") return { skin: "#f4c8b4", tank: "#F0BE2E", hair: "#3f3f46" };
-  if (temperament(v) === "SJ") return { skin: "#edc2a5", tank: "#2E9C55", hair: "#292524" };
-  if (temperament(v) === "SP") return { skin: "#f1c6aa", tank: "#D9302A", hair: "#1f2937" };
-  return { skin: "#f1c4a5", tank: "#4A4E57", hair: "#1f2937" };
-};
-
-// 진화 갈래는 원판 색 하나로 — 민소매와 가슴 마크에 쓴다.
-const BRANCH_COLOR: Record<EvolutionBranch, string> = {
-  TITAN: "#D9302A",
-  BLAZE: "#F0BE2E",
-  PHANTOM: "#2F6FD0",
 };
 
 const mbtiMotionClass = (mbti?: string | null) => {
@@ -142,30 +125,28 @@ export default function AvatarRenderer({
   const actionKey = action ? JSON.stringify(action) : "";
   const art = useMemo(() => {
     const seed = resolveSeedFeatures(avatarSeed || "seed");
-    const tone = mbtiTone(mbti);
+    const pumpedNow = pumped && !resolvedResting;
+    // 겉모습(색 · 머리 · 성별 · 몸 단계 · 장비)은 look.ts 한 곳에서 정한다 — 지도의 작은 그림도 같은 값을 쓴다
+    const look = resolveLook({ avatarSeed, gender: resolvedGender, mbti, bodyStage, evolutionStage: stage, growthParams: { muscularityNormalized: growth.muscularityNormalized }, tier, pumped: pumpedNow, tank: resolvedTank, branch: resolvedBranch });
+    const tone = { skin: look.skin, hair: look.hair };
     // 근육 단계: 근육량이 중심, 어깨 성장과 시드 체형이 조금 보탠다
     const buildScore =
       clamp01(growth.muscularityNormalized) * 2.4 +
       clamp01(growth.shoulderGrowth) * 0.6 +
       (seed.baseBuild >= 4 ? 0.4 : 0) +
       (tierStep >= 5 ? 0.3 : 0);
-    const pumpedNow = pumped && !resolvedResting;
     const build = Math.max(0, Math.min(3, Math.floor(buildScore + 0.3) + (pumpedNow ? 1 : 0))) as PixelAvatarSpec["build"];
     const pose = resolvedResting ? "stand" : poseForStage(stage);
     const skills = new Set(skillKey ? skillKey.split(",") : []);
     const act = actionKey ? (JSON.parse(actionKey) as PixelAction) : null;
-    const tankColor = resolvedTank ?? (resolvedBranch ? BRANCH_COLOR[resolvedBranch] : tone.tank);
+    const tankColor = look.tank;
     const emblem = resolvedBranch && skills.has("branch") ? BRANCH_COLOR[resolvedBranch] : null;
 
     // 서 있는 캐릭터(카드 · 홈 · 친구 · 모임 등) — 머리 큰 치비 B, 몸 단계 0~5
     // 정면 운동 동작(스쿼트 · 데드 · 프레스 · 컬 · 레이즈 · 플라이 · 턱걸이 · 다리 들기 · 알통)도 치비로
     const chibiAct = act && !resolvedResting && CHIBI_FRONT_KINDS.has(act.kind) ? act : null;
     if (resolvedResting || !act || chibiAct) {
-      const known = bodyStage !== null && bodyStage !== undefined && Number.isFinite(bodyStage);
-      const base = known
-        ? Math.max(0, Math.min(5, Math.round(bodyStage as number)))
-        : bodyStageOf({ muscularity: growth.muscularityNormalized, level: Math.max(1, stage) * 10 + 1, activityLevel: 0 });
-      const chibiStage = Math.min(5, base + (pumpedNow ? 1 : 0)) as ChibiSpec["bodyStage"];
+      const chibiStage = look.bodyStage;
       const chibiPose = resolvedResting ? "stand" : pose === "stand" ? "stand" : "flex";
       const expression: ChibiExpression = expressionOverride ?? (chibiAct
         ? chibiAct.frame === 1
@@ -184,8 +165,8 @@ export default function AvatarRenderer({
         variant: "B",
         bodyStage: chibiStage,
         fat: clamp01(growth.fatNormalized) > 0.55 ? 1 : 0,
-        female: resolvedGender === "FEMALE",
-        hairStyle: seed.hairStyle,
+        female: look.female,
+        hairStyle: look.hairStyle,
         expression,
         pose: chibiPose,
         colors: { skin: tone.skin, hair: tone.hair, tank: tankColor },
@@ -217,7 +198,7 @@ export default function AvatarRenderer({
         skin: tone.skin,
         hair: tone.hair,
         // 도감에서 고른 민소매 색이 있으면 그 색(진화 갈래 색보다 먼저)
-        tank: resolvedTank ?? (resolvedBranch ? BRANCH_COLOR[resolvedBranch] : tone.tank),
+        tank: tankColor,
       },
       emblem: resolvedBranch && skills.has("branch") ? BRANCH_COLOR[resolvedBranch] : null,
       skills: {
@@ -230,6 +211,7 @@ export default function AvatarRenderer({
     });
   }, [
     avatarSeed,
+    tier,
     mbti,
     growth.muscularityNormalized,
     growth.shoulderGrowth,
