@@ -93,6 +93,10 @@ export type PixelEffect = { x: number; y: number; w: number; h: number; color: s
 export type PixelAvatarArt = {
   runs: PixelRun[];
   effects: PixelEffect[];
+  /** 눈꺼풀(치비 · 뜬 눈일 때만): 잠깐 보였다 사라지며 눈을 깜빡인다 */
+  lids?: { x: number; y: number; w: number; h: number; color: string }[];
+  /** 머리 위 근근이(치비 · 서기 · 알통 · 휴식일 때만). 따로 묶어 그려서 기쁠 때 혼자 폴짝 뛴다 */
+  buddy?: { runs: PixelRun[]; mood: "idle" | "happy" | "sleepy" };
   /** 꾸미기 이미지를 덮을 영역(칸 단위) */
   regions: {
     face: { x: number; y: number; w: number; h: number };

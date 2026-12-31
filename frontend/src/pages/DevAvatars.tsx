@@ -1,10 +1,12 @@
 // 개발 전용: 픽셀 아바타의 모든 변형을 한 화면에서 본다 (로그인 없이). App.tsx 에서 DEV 일 때만 라우트를 연다.
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import AvatarRenderer from "../components/avatar/AvatarRenderer";
 import BodyStageUp from "../components/avatar/BodyStageUp";
 import TapAvatar from "../components/avatar/TapAvatar";
 import TierUp from "../components/avatar/TierUp";
 import ChibiAvatar from "../components/avatar/ChibiAvatar";
+import Geungeuni, { GeungeuniSprite } from "../components/mascot/Geungeuni";
+import { geunFrame, geunStart, geunStop, prefersReducedMotion, type GeunAction, type GeunDir, type GeunPose, type GeunWeight } from "../components/mascot/geungeuniArt";
 import type { ChibiExpression, ChibiVariant } from "../components/avatar/chibiArt";
 import type { ActionKind, Equip } from "../components/avatar/pixelAvatar";
 import { barbellLoad } from "../lib/liftMotion";
@@ -136,16 +138,147 @@ function MotionLifeDemo() {
   );
 }
 
+const GEUN_ACTIONS: [GeunAction, string][] = [
+  ["idle", "가만히"],
+  ["walk", "쫄래쫄래"],
+  ["wave", "인사"],
+  ["proud", "뿌듯"],
+  ["strain", "낑낑"],
+  ["sad", "시무룩"],
+  ["sulk", "삐짐"],
+];
+const GEUN_WEIGHTS: [GeunWeight, string][] = [
+  ["red", "빨강 25"],
+  ["blue", "파랑 20"],
+  ["yellow", "노랑 15"],
+  ["green", "초록 10"],
+];
+
+/** 따라다니기: 부른 쪽으로 몸을 돌려 걸어오고, 도착하면 손을 흔든다(출발 · 멈춤 장면 포함). 위치는 칸 너비의 % */
+function GeungeuniFollow() {
+  const [view, setView] = useState<{ x: number; pose: GeunPose }>({ x: 12, pose: geunFrame("idle", 0) });
+  const m = useRef({ pos: 12, target: 70, mode: "idle", cnt: 0, rest: 99, dir: 1 as GeunDir, f: 0 });
+  useEffect(() => {
+    if (prefersReducedMotion()) return;
+    let id = 0;
+    const step = () => {
+      const s = m.current;
+      const dist = s.target - s.pos;
+      let pose: GeunPose | null = null;
+      let wait = 140;
+      if (s.mode === "idle") {
+        if (Math.abs(dist) > 3) {
+          s.mode = "start";
+          s.cnt = 0;
+          s.dir = dist > 0 ? 1 : -1;
+        } else {
+          s.rest++;
+          pose = s.rest < 14 ? geunFrame("wave", s.f) : geunFrame("idle", s.f);
+          wait = s.rest < 14 ? 115 : 170;
+        }
+      }
+      if (s.mode === "start") {
+        pose = geunStart(s.cnt, s.dir);
+        s.cnt++;
+        wait = 90;
+        if (s.cnt >= 2) s.mode = "walk";
+      } else if (s.mode === "walk") {
+        const turned = (dist > 0 ? 1 : -1) !== s.dir && Math.abs(dist) > 3;
+        if (Math.abs(dist) <= 1.5 || turned) {
+          s.mode = "stop";
+          s.cnt = 0;
+        } else {
+          // 멀면 빨리, 가까워지면 느리게
+          s.pos += s.dir * Math.min(1.6, Math.max(0.6, Math.abs(dist) / 10));
+          pose = geunFrame("walk", s.f, s.dir);
+          wait = 95;
+        }
+      }
+      if (s.mode === "stop") {
+        pose = geunStop(s.cnt, s.dir);
+        s.cnt++;
+        wait = 110;
+        if (s.cnt >= 2) {
+          s.mode = "idle";
+          s.rest = 0;
+        }
+      }
+      s.f++;
+      if (pose) setView({ x: s.pos, pose });
+      id = window.setTimeout(step, wait);
+    };
+    id = window.setTimeout(step, 140);
+    return () => window.clearTimeout(id);
+  }, []);
+  const call = (x: number) => {
+    m.current.target = Math.max(8, Math.min(92, x));
+  };
+  return (
+    <div className="space-y-2">
+      <div
+        className="dg-well relative h-28 overflow-hidden"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          call(((e.clientX - r.left) / r.width) * 100);
+        }}
+      >
+        <div className="absolute bottom-1" style={{ left: `${view.x}%`, transform: "translateX(-50%)" }}>
+          <GeungeuniSprite pose={view.pose} size={84} />
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <button type="button" className="dg-btn dg-btn-steel" onClick={() => call(8)}>
+          왼쪽으로 부르기
+        </button>
+        <button type="button" className="dg-btn dg-btn-steel" onClick={() => call(92)}>
+          오른쪽으로 부르기
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** 근근이(#108): 가로 아령 마스코트 — 동작 · 추 색 · 작은 크기 · 따라다니기 */
+function GeungeuniDemo() {
+  return (
+    <section className="space-y-3" id="geungeuni">
+      <h2 className="font-bold text-plate-yellow">근근이 — 가로 아령 마스코트 (동작 · 추 색 · 작은 크기 · 따라다니기)</h2>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+        {GEUN_ACTIONS.map(([action, label]) => (
+          <Cell key={action} label={label}>
+            <Geungeuni action={action} size={120} label={`근근이 ${label}`} />
+          </Cell>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-end gap-4">
+        {GEUN_WEIGHTS.map(([weight, label]) => (
+          <Cell key={weight} label={label}>
+            <Geungeuni weight={weight} size={72} label={`근근이 ${label}`} />
+          </Cell>
+        ))}
+        {[32, 48, 64].map((s) => (
+          <Cell key={s} label={`${s}px`}>
+            <Geungeuni size={s} animate={false} />
+          </Cell>
+        ))}
+      </div>
+      <GeungeuniFollow />
+    </section>
+  );
+}
+
 export default function DevAvatars() {
   return (
     <main className="mx-auto max-w-6xl space-y-10 px-4 pb-20 pt-24">
       <h1 className="text-4xl">픽셀 아바타 갤러리</h1>
 
+      <GeungeuniDemo />
+
       <MotionLifeDemo />
 
       {/* ── 치비 시안 B(2026-10-20, 사용자 선택): 머리 큰 2.5등신 · 몸 단계 0 새싹 → 5 전설. 실제 화면은 아직 아래의 지금 그림 ── */}
       <section className="space-y-4" id="chibi">
-        <h2 className="font-bold text-plate-yellow">치비 시안 B — 몸 단계 0 새싹 → 5 전설 (헐렁한 민소매 → 몸에 붙는 V → 끈 나시 · 크롭탑)</h2>
+        <h2 className="font-bold text-plate-yellow">치비 — 몸 단계 0 새싹 → 5 전설 (남: 헐렁 → 몸에 붙는 V → 끈 나시 / 여: 헐렁 → 몸에 붙음 → 크롭탑 → 레깅스)</h2>
         {[
           { label: "남 · 서기", female: false, pose: "stand" as const, seed: "jaehun", mbti: "ESTJ" },
           { label: "남 · 알통", female: false, pose: "flex" as const, seed: "jaehun", mbti: "ESTJ" },
@@ -164,7 +297,7 @@ export default function DevAvatars() {
                     bodyStage={s}
                     fat={0}
                     female={row.female}
-                    expression={row.pose === "flex" ? "strain" : s >= 4 ? "smile" : "normal"}
+                    expression={row.pose === "flex" ? "strain" : "normal"}
                     pose={row.pose}
                     size={120}
                   />
@@ -173,6 +306,39 @@ export default function DevAvatars() {
             </div>
           </div>
         ))}
+        <div className="space-y-2">
+          <p className="text-sm text-steel-300">머리 위 근근이 — 티어 8개(원판 색 · 장수) · 기분(쉬는 중 · 끊길 때 졸음 · 운동 직후 폴짝) · 작은 크기</p>
+          <div className="grid grid-cols-4 gap-3 md:grid-cols-8">
+            {(["BRONZE", "SILVER", "GOLD", "PLATINUM", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"] as const).map((tier, i) => (
+              <Cell key={tier} label={tier}>
+                <AvatarRenderer avatarSeed={i % 2 ? "mina" : "jaehun"} tier={tier} stage={1} gender={i % 2 ? "FEMALE" : "MALE"} mbti={i % 2 ? "ENFP" : "ESTJ"} bodyStage={Math.min(5, i)} size={104} />
+              </Cell>
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
+            <Cell label="끊길 위험 · 졸음">
+              <AvatarRenderer avatarSeed="jaehun" tier="GOLD" stage={1} gender="MALE" mbti="ESTJ" bodyStage={2} attendanceRisk="warning" size={112} />
+            </Cell>
+            <Cell label="운동 직후 · 폴짝">
+              <AvatarRenderer avatarSeed="mina" tier="GOLD" stage={1} gender="FEMALE" mbti="ENFP" bodyStage={3} pumped size={112} />
+            </Cell>
+            <Cell label="알통 자세">
+              <AvatarRenderer avatarSeed="jaehun" tier="DIAMOND" stage={3} gender="MALE" mbti="ESTJ" bodyStage={4} size={112} />
+            </Cell>
+            <Cell label="똥머리 위">
+              <AvatarRenderer avatarSeed="seoyeon" tier="SILVER" stage={1} gender="FEMALE" mbti="ISTJ" bodyStage={2} size={112} />
+            </Cell>
+            <Cell label="작은 크기 56 · 40">
+              <div className="flex items-end gap-2">
+                <AvatarRenderer avatarSeed="jaehun" tier="DIAMOND" stage={1} gender="MALE" mbti="ESTJ" bodyStage={2} size={56} />
+                <AvatarRenderer avatarSeed="mina" tier="GOLD" stage={1} gender="FEMALE" mbti="ENFP" bodyStage={3} size={40} />
+              </div>
+            </Cell>
+            <Cell label="근근이 끔(buddy=false)">
+              <AvatarRenderer avatarSeed="jaehun" tier="GOLD" stage={1} gender="MALE" mbti="ESTJ" bodyStage={2} buddy={false} size={112} />
+            </Cell>
+          </div>
+        </div>
         <div className="space-y-2">
           <p className="text-sm text-steel-300">표정 6가지(단계 2) · 체지방 · 머리 모양</p>
           <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
