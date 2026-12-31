@@ -2,7 +2,7 @@
 import { io, type Socket } from "socket.io-client";
 import LiveZone from "../components/lounge/LiveZone";
 import { plazaThemeOf } from "../components/lounge/plaza";
-import { spriteShapeOf } from "../components/avatar/spriteShape";
+import { spriteOf } from "../components/avatar/spriteShape";
 import PlazaView, { type EmoteKind, type PlazaEmote, type PlazaMessage, type PlazaPlayerInfo } from "../components/lounge/PlazaView";
 import { REALTIME_URL, realtimeAuthFor, realtimeConnectError, type LoungeRoom } from "../lib/realtime";
 import { useCurrentGym, useMyGyms } from "../lib/currentGym";
@@ -41,16 +41,36 @@ const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const MUTED_KEY = "lounge_muted_users_v1";
 const MAX_MESSAGES = 80;
 
-/** 작은 그림 모양: 카드 그림과 같은 규칙(머리 모양 시드 · 성별 · 몸 단계 + 펌핑 · 티어 머리띠) */
-const shapeOf = (p: ServerPlayer) => spriteShapeOf({ ...p, pumped: p.isPumped });
+/** 작은 그림의 색 · 모양: 카드 그림과 같은 겉모습 계산(avatar/look.ts) */
+const spriteFor = (p: ServerPlayer) => spriteOf({ ...p, pumped: p.isPumped });
+
+/**
+ * 내 MBTI(피부 · 머리 · 기본 옷 색을 정한다). 입장권에는 없어서 입장할 때 같이 보낸다.
+ * 예전에는 안 보내서 라운지에서만 모두가 MBTI 없는 기본 색(회색 옷)이었다.
+ */
+async function fetchMyMbti(): Promise<string | undefined> {
+  try {
+    const res = await fetch(`${API_BASE}/api/mypage/stats`, { credentials: "include" });
+    if (!res.ok) return undefined;
+    const mbti = ((await res.json()) as { mbti?: string | null })?.mbti;
+    return typeof mbti === "string" && mbti ? mbti : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 옷 색도 겉모습 계산 결과를 쓴다(머리띠 색이 옷 색에서 정해지므로 따로 정하면 어긋난다) */
+const spriteProps = (p: ServerPlayer) => {
+  const sprite = spriteFor(p);
+  return { tank: sprite.tone.tank, shape: sprite.shape };
+};
 
 const toInfo = (p: ServerPlayer): PlazaPlayerInfo => ({
   id: p.socketId,
   name: p.nickname,
   level: p.level,
   mbti: p.mbti ?? null,
-  tank: p.tank ?? null,
-  shape: shapeOf(p),
+  ...spriteProps(p),
   title: p.title ?? null,
   tier: p.tier ?? null,
   x: p.x,
@@ -105,6 +125,7 @@ export default function Lounge() {
     setMyId(null);
     setMessages([]);
     // 입장권(auth)에 담긴 이름 · 레벨 · 티어 · 민소매 · 칭호를 서버가 쓴다. 클라이언트가 보낸 값은 믿지 않는다.
+    const myMbti = fetchMyMbti(); // 연결을 기다리는 동안 같이 받는다
     const socket = io(REALTIME_URL, { transports: ["websocket"], auth: realtimeAuthFor(loungeRoom) });
     socketRef.current = socket;
 
@@ -118,7 +139,9 @@ export default function Lounge() {
       } catch {
         nickname = undefined;
       }
-      socket.emit("lounge:join", { nickname });
+      void myMbti.then((mbti) => {
+        if (socket.connected) socket.emit("lounge:join", { nickname, mbti });
+      });
     });
     socket.on("connect_error", (err) => setError(realtimeConnectError(err)));
     socket.on("disconnect", () => setConnected(false));
@@ -278,7 +301,7 @@ export default function Lounge() {
           ? { board: { body: "우리 모임 공지 · 일정 · 멤버는 모임 페이지에 있어요.", to: `/g/${loungeGym.slug}`, cta: "모임 페이지" } }
           : undefined
       }
-      me={{ id: me.socketId, name: me.nickname, level: me.level, mbti: me.mbti ?? null, tank: me.tank ?? null, shape: shapeOf(me) }}
+      me={{ id: me.socketId, name: me.nickname, level: me.level, mbti: me.mbti ?? null, ...spriteProps(me) }}
       start={lastPos.current ? [lastPos.current.x, lastPos.current.y] : undefined}
       players={others}
       messages={shownMessages}
