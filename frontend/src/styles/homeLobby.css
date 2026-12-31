@@ -269,6 +269,21 @@
   align-items: start;
 }
 
+/* 보드 + 그 위에 올라선 근근이(#108) */
+.action-hub-wrap {
+  position: relative;
+  min-width: 0;
+  /* 말풍선이 위쪽 버튼 뒤로 숨지 않게 */
+  z-index: 2;
+}
+
+/* 한 줄로 쌓이는 폭에서는 보드 위에 근근이와 말풍선이 설 자리를 둔다(위쪽 버튼과 겹쳤다) */
+@media (max-width: 767px) {
+  .action-hub-wrap {
+    margin-top: 2.25rem;
+  }
+}
+
 /* 화이트보드: 지금 해야 할 일 */
 .action-hub {
   display: grid;

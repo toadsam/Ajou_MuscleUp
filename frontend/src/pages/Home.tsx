@@ -5,6 +5,8 @@ import { bodyStageFor, spriteShapeOf } from "../components/avatar/spriteShape";
 import BodyStageUp from "../components/avatar/BodyStageUp";
 import TierUp from "../components/avatar/TierUp";
 import TapAvatar from "../components/avatar/TapAvatar";
+import GeungeuniGuide from "../components/mascot/GeungeuniGuide";
+import type { GeunAction } from "../components/mascot/geungeuniArt";
 import { toneForMbti } from "../components/gymMap/engine";
 import CountUp from "../components/gym/CountUp";
 import GymMap from "../components/gymMap/GymMap";
@@ -375,6 +377,41 @@ export default function Home() {
       : "휴식 기록 완료"
     : "아직 기록 없음";
 
+  // 홈의 근근이(#108): 상태에 맞는 동작과 한마디. 이미 받아 온 값만 쓴다
+  // 대사는 상황마다 서너 개, 누를 때마다 차례로(GeungeuniGuide). 혼내는 말은 쓰지 않는다
+  const geun = useMemo((): { action: GeunAction; lines: string[] } => {
+    if (!user)
+      return {
+        action: "idle",
+        lines: ["안녕하세요! 로그인하면 오늘 할 일을 알려 드릴게요", "출석하면 캐릭터가 조금씩 자라요", "헬스장 지도를 걸어 다니며 구경해 보세요", "로그인 없이도 출석 체험을 해 볼 수 있어요"],
+      };
+    if (quests?.allDone)
+      return {
+        action: "proud",
+        lines: ["오늘 할 일 끝! 잘했어요", "세 개를 다 했네요. 보너스도 챙겼어요", "오늘은 푹 쉬어도 돼요", "내일도 여기서 기다릴게요"],
+      };
+    // 이번 달 마지막 기록이 사흘 넘게 전이면 기다린 얼굴(기록이 아예 없는 새 회원은 빼고)
+    const last = logs.reduce((max, log) => (log.date < todayKey && log.date > max ? log.date : max), "");
+    const gap = last ? Math.round((new Date(todayKey).getTime() - new Date(last).getTime()) / 86400000) : 0;
+    if (!isAttendanceDone && gap >= 3)
+      return {
+        action: "sad",
+        lines: ["기다렸어요. 가볍게 다시 시작해요", "오랜만이에요. 다시 와 줘서 좋아요", "오늘은 출석만 해도 충분해요", "쉬는 날도 운동의 일부예요"],
+      };
+    const next = quests?.items.find((q) => !q.done);
+    if (!isAttendanceDone)
+      return {
+        action: "idle",
+        lines: ["오늘 출석부터 해 볼까요?", "사진 한 장이면 출석이 끝나요", "쉬는 날이면 쉬었다고 남겨도 돼요", "출석하면 캐릭터가 조금 자라요"],
+      };
+    if (next)
+      return {
+        action: "idle",
+        lines: [`다음은 "${next.label}" 차례예요`, "출석은 끝났어요. 잘했어요", `세 개를 다 하면 보너스 +${quests?.allPoints ?? 0} 이에요`, "천천히 해도 괜찮아요"],
+      };
+    return { action: "idle", lines: ["오늘도 왔네요. 반가워요", "출석은 끝났어요. 잘했어요", "오늘 운동은 어땠어요?"] };
+  }, [user, quests, logs, todayKey, isAttendanceDone]);
+
   const weekStats = useMemo(() => {
     const start = startOfWeek(new Date());
     const days = Array.from({ length: 7 }, (_, idx) => {
@@ -654,6 +691,9 @@ export default function Home() {
         )}
 
         <div className="lobby-grid">
+          {/* 보드는 넘치는 그림을 잘라서(overflow), 근근이는 보드 바깥 틀에 세운다 */}
+          <div className="action-hub-wrap">
+            <GeungeuniGuide action={geun.action} lines={geun.lines} intro="안녕하세요! 저를 누르면 오늘 할 일을 알려 드릴게요" />
           <div className={`action-hub dg-whiteboard ${showReaction ? "reacted" : ""}`}>
             <div className="action-header">
               <h2>지금 해야 할 일</h2>
@@ -788,6 +828,7 @@ export default function Home() {
               <span className="marker blue" />
               <span className="marker red" />
             </div>
+          </div>
           </div>
 
           {!isMobile && renderCharacterPreviewCard()}

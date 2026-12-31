@@ -1,9 +1,10 @@
 // 작은 그림(홈 지도 · 라운지 광장 · 던전 지도의 10×16 사람)의 사람마다 다른 모양.
 // 큰 카드 그림(AvatarRenderer → chibiArt)과 같은 값 · 같은 규칙으로 정해서, 어디서 봐도 같은 캐릭터로 보이게 한다(2026-10-20).
 //   머리 모양: 시드(resolveSeedFeatures().hairStyle) % 4 · 여자: gender FEMALE · 몸 단계: 서버 bodyStage(없으면 근육량 · 진화 단계로 짐작) + 펌핑 1
+//   머리 위 근근이: 원판 색 · 장수가 티어(buddyPlateOf)
 //   머리띠: 티어 다이아(4) 이상, 색은 민소매가 빨강이면 파랑 · 아니면 빨강
 import type { SpriteShape } from "../gymMap/engine";
-import { bodyStageOf, headbandFor, tierStepOf } from "./chibiArt";
+import { bodyStageOf, buddyPlateOf, headbandFor, tierStepOf } from "./chibiArt";
 import { resolveSeedFeatures } from "./seed";
 
 export type LookInput = {
@@ -34,5 +35,6 @@ export function spriteShapeOf(c: LookInput, tank: string): SpriteShape {
     female: c.gender === "FEMALE",
     stage: bodyStageFor(c),
     band: tierStepOf(c.tier) >= 4 ? headbandFor(tank) : null,
+    buddy: buddyPlateOf(tierStepOf(c.tier)),
   };
 }
