@@ -157,10 +157,8 @@ public class AdminController {
     ) {
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(size, 100));
-        String normalizedQuery = query == null ? null : query.trim();
-        if (normalizedQuery != null && normalizedQuery.isEmpty()) {
-            normalizedQuery = null;
-        }
+        // 검색어가 없으면 null 이 아니라 "" 를 넘긴다(쿼리 주석 참고, #120)
+        String normalizedQuery = query == null ? "" : query.trim();
         return ResponseEntity.ok(
                 inquiryRepository
                         .searchForAdmin(normalizedQuery, chairmanOnly, status, PageRequest.of(safePage, safeSize))
