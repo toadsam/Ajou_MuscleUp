@@ -66,11 +66,12 @@ public interface AttendanceLogRepository extends JpaRepository<AttendanceLog, Lo
             @Param("end") LocalDate end
     );
 
+    // 검색어가 없으면 "" 를 넘긴다(:query is null 은 Postgres 가 null 매개변수 타입을 bytea 로 잡아 lower(bytea) 오류가 난다 — #120)
     @Query("""
             select l
             from AttendanceLog l
             join l.user u
-            where (:query is null
+            where (:query = ''
                     or lower(u.email) like lower(concat('%', :query, '%'))
                     or lower(u.nickname) like lower(concat('%', :query, '%')))
               and (:didWorkout is null or l.didWorkout = :didWorkout)
