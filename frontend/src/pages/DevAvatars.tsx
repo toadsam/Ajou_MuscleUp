@@ -1,10 +1,12 @@
 // 개발 전용: 픽셀 아바타의 모든 변형을 한 화면에서 본다 (로그인 없이). App.tsx 에서 DEV 일 때만 라우트를 연다.
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import AvatarRenderer from "../components/avatar/AvatarRenderer";
 import BodyStageUp from "../components/avatar/BodyStageUp";
 import TapAvatar from "../components/avatar/TapAvatar";
 import TierUp from "../components/avatar/TierUp";
 import ChibiAvatar from "../components/avatar/ChibiAvatar";
+import Geungeuni, { GeungeuniSprite } from "../components/mascot/Geungeuni";
+import { geunFrame, geunStart, geunStop, prefersReducedMotion, type GeunAction, type GeunDir, type GeunPose, type GeunWeight } from "../components/mascot/geungeuniArt";
 import type { ChibiExpression, ChibiVariant } from "../components/avatar/chibiArt";
 import type { ActionKind, Equip } from "../components/avatar/pixelAvatar";
 import { barbellLoad } from "../lib/liftMotion";
@@ -136,10 +138,141 @@ function MotionLifeDemo() {
   );
 }
 
+const GEUN_ACTIONS: [GeunAction, string][] = [
+  ["idle", "가만히"],
+  ["walk", "쫄래쫄래"],
+  ["wave", "인사"],
+  ["proud", "뿌듯"],
+  ["strain", "낑낑"],
+  ["sad", "시무룩"],
+  ["sulk", "삐짐"],
+];
+const GEUN_WEIGHTS: [GeunWeight, string][] = [
+  ["red", "빨강 25"],
+  ["blue", "파랑 20"],
+  ["yellow", "노랑 15"],
+  ["green", "초록 10"],
+];
+
+/** 따라다니기: 부른 쪽으로 몸을 돌려 걸어오고, 도착하면 손을 흔든다(출발 · 멈춤 장면 포함). 위치는 칸 너비의 % */
+function GeungeuniFollow() {
+  const [view, setView] = useState<{ x: number; pose: GeunPose }>({ x: 12, pose: geunFrame("idle", 0) });
+  const m = useRef({ pos: 12, target: 70, mode: "idle", cnt: 0, rest: 99, dir: 1 as GeunDir, f: 0 });
+  useEffect(() => {
+    if (prefersReducedMotion()) return;
+    let id = 0;
+    const step = () => {
+      const s = m.current;
+      const dist = s.target - s.pos;
+      let pose: GeunPose | null = null;
+      let wait = 140;
+      if (s.mode === "idle") {
+        if (Math.abs(dist) > 3) {
+          s.mode = "start";
+          s.cnt = 0;
+          s.dir = dist > 0 ? 1 : -1;
+        } else {
+          s.rest++;
+          pose = s.rest < 14 ? geunFrame("wave", s.f) : geunFrame("idle", s.f);
+          wait = s.rest < 14 ? 115 : 170;
+        }
+      }
+      if (s.mode === "start") {
+        pose = geunStart(s.cnt, s.dir);
+        s.cnt++;
+        wait = 90;
+        if (s.cnt >= 2) s.mode = "walk";
+      } else if (s.mode === "walk") {
+        const turned = (dist > 0 ? 1 : -1) !== s.dir && Math.abs(dist) > 3;
+        if (Math.abs(dist) <= 1.5 || turned) {
+          s.mode = "stop";
+          s.cnt = 0;
+        } else {
+          // 멀면 빨리, 가까워지면 느리게
+          s.pos += s.dir * Math.min(1.6, Math.max(0.6, Math.abs(dist) / 10));
+          pose = geunFrame("walk", s.f, s.dir);
+          wait = 95;
+        }
+      }
+      if (s.mode === "stop") {
+        pose = geunStop(s.cnt, s.dir);
+        s.cnt++;
+        wait = 110;
+        if (s.cnt >= 2) {
+          s.mode = "idle";
+          s.rest = 0;
+        }
+      }
+      s.f++;
+      if (pose) setView({ x: s.pos, pose });
+      id = window.setTimeout(step, wait);
+    };
+    id = window.setTimeout(step, 140);
+    return () => window.clearTimeout(id);
+  }, []);
+  const call = (x: number) => {
+    m.current.target = Math.max(8, Math.min(92, x));
+  };
+  return (
+    <div className="space-y-2">
+      <div
+        className="dg-well relative h-28 overflow-hidden"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          call(((e.clientX - r.left) / r.width) * 100);
+        }}
+      >
+        <div className="absolute bottom-1" style={{ left: `${view.x}%`, transform: "translateX(-50%)" }}>
+          <GeungeuniSprite pose={view.pose} size={84} />
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <button type="button" className="dg-btn dg-btn-steel" onClick={() => call(8)}>
+          왼쪽으로 부르기
+        </button>
+        <button type="button" className="dg-btn dg-btn-steel" onClick={() => call(92)}>
+          오른쪽으로 부르기
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** 근근이(#108): 가로 아령 마스코트 — 동작 · 추 색 · 작은 크기 · 따라다니기 */
+function GeungeuniDemo() {
+  return (
+    <section className="space-y-3" id="geungeuni">
+      <h2 className="font-bold text-plate-yellow">근근이 — 가로 아령 마스코트 (동작 · 추 색 · 작은 크기 · 따라다니기)</h2>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+        {GEUN_ACTIONS.map(([action, label]) => (
+          <Cell key={action} label={label}>
+            <Geungeuni action={action} size={120} label={`근근이 ${label}`} />
+          </Cell>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-end gap-4">
+        {GEUN_WEIGHTS.map(([weight, label]) => (
+          <Cell key={weight} label={label}>
+            <Geungeuni weight={weight} size={72} label={`근근이 ${label}`} />
+          </Cell>
+        ))}
+        {[32, 48, 64].map((s) => (
+          <Cell key={s} label={`${s}px`}>
+            <Geungeuni size={s} animate={false} />
+          </Cell>
+        ))}
+      </div>
+      <GeungeuniFollow />
+    </section>
+  );
+}
+
 export default function DevAvatars() {
   return (
     <main className="mx-auto max-w-6xl space-y-10 px-4 pb-20 pt-24">
       <h1 className="text-4xl">픽셀 아바타 갤러리</h1>
+
+      <GeungeuniDemo />
 
       <MotionLifeDemo />
 
