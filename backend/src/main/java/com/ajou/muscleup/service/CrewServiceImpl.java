@@ -160,7 +160,6 @@ public class CrewServiceImpl implements CrewService {
                         .id(request.getId())
                         .userId(request.getUser().getId())
                         .nickname(request.getUser().getNickname())
-                        .email(request.getUser().getEmail())
                         .status(request.getStatus().name())
                         .requestedAt(request.getCreatedAt())
                         .build())

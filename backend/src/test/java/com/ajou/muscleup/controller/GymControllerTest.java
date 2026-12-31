@@ -1,11 +1,15 @@
 package com.ajou.muscleup.controller;
 
+import com.ajou.muscleup.entity.CrewJoinRequestStatus;
 import com.ajou.muscleup.entity.User;
+import com.ajou.muscleup.entity.WorkoutCrew;
+import com.ajou.muscleup.entity.WorkoutCrewJoinRequest;
 import com.ajou.muscleup.entity.WorkoutCrewMember;
 import com.ajou.muscleup.entity.WorkoutCrewMemberRole;
 import com.ajou.muscleup.repository.UserRepository;
 import com.ajou.muscleup.repository.WorkoutCrewMemberRepository;
 import com.ajou.muscleup.repository.WorkoutCrewRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +43,7 @@ class GymControllerTest {
     @Autowired UserRepository users;
     @Autowired WorkoutCrewRepository gyms;
     @Autowired WorkoutCrewMemberRepository members;
+    @Autowired EntityManager em;
 
     private User owner;
     private User staff;
@@ -149,5 +154,23 @@ class GymControllerTest {
         mvc.perform(get("/api/gyms/test-run-crew?code=" + code)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PENDING")).andExpect(jsonPath("$.inviteCode").doesNotExist());
         mvc.perform(post("/api/crew/groups/join-by-code/" + code).with(as(outsider.getEmail(), "ROLE_USER"))).andExpect(status().isOk());
+    }
+
+    /** 가입 신청 목록은 모임장에게 닉네임만 준다 — 다른 사용자에게 가는 응답에 이메일을 싣지 않는다(#76) */
+    @Test
+    void joinRequestListHasNoEmail() throws Exception {
+        WorkoutCrew gym = gyms.save(WorkoutCrew.builder().name("신청 받는 모임").owner(owner).slug("join-req-gym").inviteCode("joinreq76").build());
+        em.persist(WorkoutCrewJoinRequest.builder().crew(gym).user(outsider).status(CrewJoinRequestStatus.PENDING).build());
+        em.flush();
+
+        mvc.perform(get("/api/crew/groups/" + gym.getId() + "/join-requests").with(as(owner.getEmail(), "ROLE_USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].nickname").value(outsider.getNickname()))
+                .andExpect(jsonPath("$[0].userId").value(outsider.getId()))
+                .andExpect(jsonPath("$[0].email").doesNotExist());
+        // 신청자 본인은 목록을 볼 수 없다
+        mvc.perform(get("/api/crew/groups/" + gym.getId() + "/join-requests").with(as(outsider.getEmail(), "ROLE_USER")))
+                .andExpect(status().isForbidden());
     }
 }

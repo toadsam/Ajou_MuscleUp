@@ -12,7 +12,6 @@ public class CrewJoinRequestResponse {
     private Long id;
     private Long userId;
     private String nickname;
-    private String email;
     @Schema(description = "PENDING · APPROVED · REJECTED. 목록에는 PENDING 만 나온다", example = "PENDING")
     private String status;
     private LocalDateTime requestedAt;
