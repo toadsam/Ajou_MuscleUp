@@ -90,13 +90,8 @@ public class AttendanceSharePageController {
 
     private String buildDescription(AttendancePublicShareResponse data) {
         String base = data.isDidWorkout() ? "오늘 운동 완료" : "오늘은 쉬어 가는 날";
-        // 공개 문구(shareComment)만 쓴다. 예전에는 비어 있으면 본인용 메모(memo)를 링크 미리보기에 그대로 실었다.
-        String source = data.getShareComment();
-        if (source == null || source.isBlank()) {
-            return base + " · 득근득근";
-        }
-        String trimmed = source.trim();
-        return base + " - " + (trimmed.length() > 120 ? trimmed.substring(0, 120) + "..." : trimmed);
+        // 본인용 메모(memo)는 링크 미리보기에 싣지 않는다.
+        return base + " · 득근득근";
     }
 
     private boolean isVideo(String url) {

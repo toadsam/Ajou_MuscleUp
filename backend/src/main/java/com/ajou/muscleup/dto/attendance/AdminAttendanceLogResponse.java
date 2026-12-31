@@ -19,9 +19,7 @@ public class AdminAttendanceLogResponse {
     private LocalDate date;
     private boolean didWorkout;
     private String memo;
-    private String shareComment;
     private List<String> workoutTypes;
-    private String workoutIntensity;
     private List<String> mediaUrls;
     private boolean shared;
     private String shareSlug;
@@ -41,9 +39,7 @@ public class AdminAttendanceLogResponse {
                 .date(log.getDate())
                 .didWorkout(log.isDidWorkout())
                 .memo(log.getMemo())
-                .shareComment(log.getShareComment())
                 .workoutTypes(split(log.getWorkoutTypes(), ","))
-                .workoutIntensity(log.getWorkoutIntensity())
                 .mediaUrls(split(log.getMediaUrls(), "\n"))
                 .shared(log.isShared())
                 .shareSlug(log.getShareSlug())

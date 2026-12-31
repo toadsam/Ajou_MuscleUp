@@ -17,9 +17,7 @@ type ShareData = {
   date: string;
   didWorkout: boolean;
   memo?: string | null;
-  shareComment?: string | null;
   workoutTypes?: string[] | null;
-  workoutIntensity?: string | null;
   mediaUrls?: string[] | null;
   authorNickname?: string | null;
   cheerCount?: number | null;
@@ -36,7 +34,6 @@ type ReactionStore = Record<string, { cheer?: boolean; report?: boolean }>;
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const REACTION_KEY = "attendance_share_reaction_v1";
 const TYPE_LABEL: Record<string, string> = { weight: "웨이트", cardio: "유산소", stretch: "스트레칭" };
-const INTENSITY_LABEL: Record<string, string> = { light: "가벼움", normal: "보통", hard: "강함" };
 
 const withBase = (url: string) => (url?.startsWith("http") ? url : `${API_BASE}${url}`);
 const withProxy = (url: string) => `${API_BASE}/api/files/proxy?path=${encodeURIComponent(url)}`;
@@ -116,7 +113,7 @@ export default function AttendanceShareView() {
     };
   }, [firstImage]);
 
-  const quoteText = (data?.shareComment || data?.memo || "").trim();
+  const quoteText = (data?.memo || "").trim();
   // build 가 바뀌면 카드를 다시 그리므로, 렌더마다 새 배열을 만들지 않게 묶어 둔다
   const types = useMemo(() => (data?.workoutTypes ?? []).map((t) => TYPE_LABEL[t] ?? t), [data?.workoutTypes]);
   const toggles = useMemo(
@@ -135,8 +132,6 @@ export default function AttendanceShareView() {
       const stats: { value: string; label: string }[] = [];
       if (show.workout && types.length) {
         stats.push({ value: types.join(" · "), label: "오늘 운동" });
-        const intensity = data.workoutIntensity ? INTENSITY_LABEL[data.workoutIntensity] : null;
-        if (intensity && types.length < 3) stats.push({ value: intensity, label: "강도" });
       }
       return {
         kicker: show.date ? `${dotDate(data.date)} ${data.didWorkout ? "출석" : "휴식"}` : null,

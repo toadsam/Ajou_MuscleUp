@@ -52,9 +52,7 @@ export type AttendanceShareItem = {
   date: string;
   didWorkout?: boolean;
   memo?: string | null;
-  shareComment?: string | null;
   workoutTypes?: string[];
-  workoutIntensity?: string | null;
   mediaUrls?: string[];
   authorNickname?: string | null;
   cheerCount: number;
@@ -74,9 +72,7 @@ export type AdminAttendanceLogItem = {
   date: string;
   didWorkout: boolean;
   memo?: string | null;
-  shareComment?: string | null;
   workoutTypes: string[];
-  workoutIntensity?: string | null;
   mediaUrls: string[];
   shared: boolean;
   shareSlug?: string | null;

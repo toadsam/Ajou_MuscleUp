@@ -79,7 +79,7 @@ class WeeklyGoalTest {
         em.flush();
     }
 
-    private static final String WORKOUT = "{\"didWorkout\":true,\"workoutTypes\":[\"weight\"],\"workoutIntensity\":\"normal\"}";
+    private static final String WORKOUT = "{\"didWorkout\":true,\"workoutTypes\":[\"weight\"]}";
 
     @Test
     void streakCountsAchievedWeeksAndBonusOncePerWeek() throws Exception {
