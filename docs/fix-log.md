@@ -8,6 +8,59 @@
 
 ---
 
+## 2026-12-31 · 테스트에서 표를 Flyway 가 만들고 Hibernate 는 검사만 (#85 2단계)
+
+**불편**
+- 엔티티와 DB 의 표 모양이 어긋나도 알려 주는 것이 없었다. 테스트 DB 도 Hibernate 가 알아서 맞췄기 때문에(`ddl-auto=update`) 테스트는 늘 통과했다.
+
+**원인**
+- Flyway 가 Hibernate 다음에 돌도록 돼 있었다: `BackendApplication` 이 Spring Boot 기본 Flyway 를 빼고(`exclude = FlywayAutoConfiguration.class`), `DataMigrationRunner` 가 `entityManagerFactory` 뒤에 실행.
+
+**고친 방법**
+- `BackendApplication.java`: `exclude` 를 지웠다. Spring Boot 기본 Flyway(Hibernate 보다 먼저 실행)를 설정으로 켜고 끌 수 있게 됐다.
+- `application.properties`: `spring.flyway.enabled=false`. 로컬 · 운영은 전과 같다(`DataMigrationRunner` 가 Hibernate 다음에).
+- `application-test.properties`: `spring.flyway.enabled=true`, 위치 `db/migration/common` · `postgresql`, `ddl-auto=validate`, `app.data-migrations.enabled=false`.
+- `db/migration/README.md` · `CLAUDE.md`: 옮기는 동안의 규칙. 엔티티에 칸을 넣으면 `postgresql/` 이전 파일을 같이 쓰고, 운영은 아직 Hibernate 가 먼저 만들므로 `IF NOT EXISTS` 로 쓴다.
+
+**확인한 방법**
+- 테스트 로그: `Migrating schema "public" to version "0 - baseline schema"` … `Successfully applied 8 migrations`. 뒤이은 컨텍스트는 `Schema "public" is up to date`.
+- 백엔드 전체 테스트 145개 통과 — 0번 기준선이 엔티티와 맞는다는 뜻이다.
+- 일부러 어긋나게: `AttendanceLog` 에 필드 하나를 넣고 돌리니 `Schema-validation: missing column [probe_column] in table [attendance_logs]` 로 5개가 모두 실패했다. 되돌렸다.
+- 로컬(`local` 프로필, MySQL) 서버를 다시 띄워 전과 같이 뜨는 것을 확인(`/ping` 200).
+
+**아직 못 한 것** (#85)
+- 로컬을 PostgreSQL 과 새 방식으로, 운영 스키마 비교, 운영을 `validate` 로. 끝나면 `DataMigrationRunner` 와 `mysql/` 폴더를 지운다.
+- `validate` 가 보는 것은 표 · 칸 · 타입이다. 제약(CHECK · UNIQUE)과 인덱스가 어긋난 것은 잡지 못한다.
+
+---
+
+## 2026-12-31 · 표 모양을 만드는 SQL 이 어디에도 없었다 — 기준선 파일 추가 (#85 1단계)
+
+**불편**
+- 운영 DB 의 표를 Hibernate(`ddl-auto=update`)가 서버 시작 때 알아서 고친다. 어떤 명령이 실행되는지 PR 에 보이지 않고, 칸을 지우거나 이름을 바꾸는 것은 반영되지 않는다.
+- 이것을 "SQL 파일이 표 모양을 정하고 Hibernate 는 검사만" 하도록 바꾸려면, 빈 DB 에 표를 만들 SQL 이 먼저 있어야 하는데 없었다(표 64개 전부 Hibernate 가 만들었다).
+
+**원인**
+- 로컬 MySQL 을 엔티티와 비교: 엔티티에 없는 표 `protein`, 칸 `food_items.serving_label` 이 남아 있었다. `update` 는 추가만 하고 지우지 않는다. 운영 PostgreSQL 은 아직 비교하지 못했다.
+
+**고친 방법**
+- `backend/src/main/resources/db/migration/postgresql/V0__baseline_schema.sql` 추가. 빈 PostgreSQL 17 에 이전을 끈 채 서버를 띄워 Hibernate 가 표를 만들게 한 뒤 `pg_dump --schema-only --no-owner --no-privileges` 로 내보냈다. `SET` 줄 · `search_path` 를 비우는 줄 · 주석 · `\restrict` 줄은 지웠다.
+- 번호를 0 으로 한 이유: 이미 쓰던 DB 는 Flyway 를 처음 켤 때 "버전 0 까지는 된 것"으로 표시돼 있어(`DataMigrationRunner` 의 `baselineVersion("0")`) 0번 파일을 건너뛴다. 빈 DB 에서만 실행된다.
+- 설정과 실행 순서는 바꾸지 않았다. 동작은 전과 같다.
+
+**확인한 방법**
+- 이미 쓰던 DB: Hibernate 가 만든 DB 에 서버를 두 번 띄웠다. 두 번 다 기록은 `0 기준선, 1~7` 그대로이고 0번 파일은 실행되지 않았다.
+- 빈 DB: Flyway 만으로 실행했더니 0번부터 7번까지 8개가 적용됐다.
+- 두 DB 의 구조를 내보내 비교: 둘 다 3,635줄, 표 · 칸 · 제약이 같다. 다른 것은 CHECK 제약 31개의 표기(괄호 위치)뿐이고 허용 값은 같다.
+- 백엔드 전체 테스트 145개 통과.
+
+**아직 못 한 것** (#85)
+- Flyway 를 Hibernate 보다 먼저 돌리고 `validate` 로 바꾸는 것(테스트 → 로컬 → 운영 순서로).
+- 로컬을 PostgreSQL 로 맞추는 것. MySQL 용 0번 파일은 만들지 않았다.
+- 운영 스키마와 0번 파일의 비교. 운영 구조 내보내기가 필요하다.
+
+---
+
 ## 2026-12-30 · 출석 체크가 세 단계라 길었다 — 한 페이지로 (#94)
 
 **불편**

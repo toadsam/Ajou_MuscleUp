@@ -4,15 +4,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 
 import java.util.TimeZone;
 
-// Flyway 는 Boot 기본(JPA 보다 먼저) 대신 config/DataMigrationRunner 가 Hibernate 다음에 돌린다
-@SpringBootApplication(scanBasePackages = "com.ajou.muscleup", exclude = FlywayAutoConfiguration.class)
+// Flyway 를 누가 돌리는지는 설정이 정한다(#85 옮기는 중).
+// - spring.flyway.enabled=true: Spring Boot 기본 Flyway 가 Hibernate 보다 먼저 표를 만든다(지금은 테스트만).
+// - false(기본): config/DataMigrationRunner 가 Hibernate 다음에 돌린다(로컬 · 운영).
+@SpringBootApplication(scanBasePackages = "com.ajou.muscleup")
 public class BackendApplication {
 
     public static void main(String[] args) {
