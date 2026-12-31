@@ -1,0 +1,61 @@
+/* 홈에 서 있는 근근이(#108): 화이트보드 윗변 오른쪽에 올라서 있고, 누르면 왼쪽으로 말풍선이 뜬다 */
+.geun-guide {
+  position: absolute;
+  top: -42px;
+  right: 14px;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.geun-guide-btn {
+  pointer-events: auto;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+  /* 누르는 자리는 그림보다 넉넉하게 */
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.geun-guide-btn:focus-visible {
+  outline: 3px solid #f0be2e;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.geun-guide-bubble {
+  pointer-events: auto;
+  position: relative;
+  max-width: min(15rem, calc(100vw - 8rem));
+  margin: 0 0 18px;
+  padding: 8px 12px;
+  border: 2px solid #0e0e10;
+  border-radius: 8px;
+  background: #f5f2ea;
+  color: #0e0e10;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 3px 0 #0e0e10;
+  word-break: keep-all;
+}
+
+/* 꼬리(근근이 쪽) */
+.geun-guide-bubble::after {
+  content: "";
+  position: absolute;
+  right: -8px;
+  bottom: 8px;
+  width: 10px;
+  height: 10px;
+  background: #f5f2ea;
+  border-top: 2px solid #0e0e10;
+  border-right: 2px solid #0e0e10;
+  transform: rotate(45deg);
+}
