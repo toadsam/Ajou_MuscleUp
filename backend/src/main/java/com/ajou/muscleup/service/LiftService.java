@@ -193,8 +193,10 @@ public class LiftService {
         double weight = req.weightKg() == null ? 0 : req.weightKg();
         int reps = req.reps() == null ? 0 : req.reps();
         int sets = req.sets() == null ? 1 : req.sets();
+        // 저장할 때와 같은 단위로 먼저 맞춘 뒤 검사한다. 0.1kg 처럼 맞추면 0 이 되는 값을 걸러 낸다 (#77)
+        weight = roundToStep(weight);
         if (weight <= 0 || weight > 500) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "무게는 0.5~500kg 사이로 적어 주세요.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "무게는 0.25~500kg 사이로 적어 주세요.");
         }
         if (reps < 1 || reps > 30) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "횟수는 1~30회 사이로 적어 주세요.");
@@ -214,7 +216,7 @@ public class LiftService {
      */
     @Transactional
     public SaveResult record(User me, ExerciseCatalog.ExerciseDef ex, LocalDate date, double weight, int reps, int sets, Long sessionId) {
-        weight = Math.round(weight * 4) / 4.0; // 0.25kg 단위
+        weight = roundToStep(weight);
         double e1rm = round1(estimate1rm(weight, reps));
 
         // 이번 기록 전의 기록들로 개인 최고 판단
@@ -324,6 +326,11 @@ public class LiftService {
             case DEADLIFT -> s.setDeadliftKg(v);
             default -> { }
         }
+    }
+
+    /** 무게를 0.25kg 단위로 맞춘다 */
+    public static double roundToStep(double weightKg) {
+        return Math.round(weightKg * 4) / 4.0;
     }
 
     static double round1(double v) {
