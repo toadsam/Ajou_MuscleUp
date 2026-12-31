@@ -160,6 +160,19 @@ class LiftTest {
         assertThat(bodyStats.findByUser(alice).orElseThrow().getBenchKg()).isEqualTo(80.0);
     }
 
+    /** 0.25kg 단위로 맞추면 0 이 되는 무게는 저장하지 않는다 (#77) */
+    @Test
+    void weightThatRoundsToZeroIsRejected() throws Exception {
+        lift(alice, "{\"exercise\":\"BENCH\",\"weightKg\":0.1,\"reps\":5}").andExpect(status().isBadRequest());
+        lift(alice, "{\"exercise\":\"BENCH\",\"weightKg\":0.12,\"reps\":5}").andExpect(status().isBadRequest());
+        mvc.perform(get("/api/lifts").with(as(alice))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries.length()").value(0));
+
+        // 0.13 은 0.25kg 으로 맞춰져 저장된다
+        lift(alice, "{\"exercise\":\"BENCH\",\"weightKg\":0.13,\"reps\":5}").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.entry.weightKg").value(0.25));
+    }
+
     @Test
     void requiresLogin() throws Exception {
         mvc.perform(get("/api/lifts")).andExpect(status().is4xxClientError());
