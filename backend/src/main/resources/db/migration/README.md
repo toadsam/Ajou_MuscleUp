@@ -10,13 +10,14 @@
 
 | 환경 | 표를 만드는 것 | Hibernate |
 |---|---|---|
-| 테스트 | Flyway 가 먼저 `V0`(기준선)부터 | `validate` — 검사만 |
-| 로컬 · 운영 | Hibernate(`update`), 그다음 Flyway | 칸을 알아서 추가 |
+| 테스트 · 로컬 | Flyway 가 먼저 `V0`(기준선)부터 | `validate` — 검사만 |
+| 운영 | Hibernate(`update`), 그다음 Flyway | 칸을 알아서 추가 |
 
 - `postgresql/V0__baseline_schema.sql` 은 표 64개를 만드는 기준선이다. 빈 DB 에서만 실행되고, 이미 쓰던 DB 는 건너뛴다.
 - 엔티티에 칸 · 표를 넣으면 `postgresql/` 에 새 번호로 SQL 을 쓴다. 안 쓰면 테스트가 `Schema-validation: missing column` 으로 실패한다.
 - 그 SQL 은 `ADD COLUMN IF NOT EXISTS` · `CREATE TABLE IF NOT EXISTS` 로 쓴다. 운영은 아직 Hibernate 가 먼저 칸을 만들기 때문에, 그냥 `ADD COLUMN` 이면 "이미 있다"로 서버가 뜨지 않는다.
-- 로컬 MySQL 은 Hibernate 가 추가하므로 `mysql/` 에는 쓰지 않아도 된다(로컬도 PostgreSQL 로 옮길 예정).
+- 로컬도 PostgreSQL 이다(저장소 맨 위 `docker-compose.yml`). `mysql/` 에는 더 쓰지 않는다 — 폴더는 #85 를 마칠 때 지운다.
+- 로컬 DB 를 처음부터 다시 만들려면 `docker compose down -v` 뒤 `docker compose up -d`. 서버를 켜면 `V0` 부터 다시 돈다.
 
 ## 규칙
 - 파일 이름: `V{번호}__{설명}.sql`. 번호는 공통 · DB 별 폴더를 통틀어 겹치지 않게 1씩 올린다.

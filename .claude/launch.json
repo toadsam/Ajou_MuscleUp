@@ -21,7 +21,7 @@
       "runtimeExecutable": "cmd",
       "runtimeArgs": [
         "/c",
-        "set SPRING_PROFILES_ACTIVE=local&& backend\\gradlew.bat -p backend bootRun --console=plain"
+        "set SPRING_PROFILES_ACTIVE=local&& set SPRING_DATASOURCE_USERNAME=muscleup&& set SPRING_DATASOURCE_PASSWORD=muscleup&& backend\\gradlew.bat -p backend bootRun --console=plain"
       ],
       "port": 8080
     },

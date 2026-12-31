@@ -8,6 +8,30 @@
 
 ---
 
+## 2026-12-31 · 로컬 DB 를 PostgreSQL 로, 표는 Flyway 가 (#85 3단계)
+
+**불편** 로컬만 MySQL 이라 운영(PostgreSQL)과 종류가 달랐고, 로컬에서는 Hibernate 가 여전히 표를 알아서 고쳤다. 이전 파일을 빠뜨려도 로컬에서는 티가 나지 않았다.
+
+**원인** 로컬 설정(`application-local.properties`, Git 제외)이 MySQL · `ddl-auto=update` 였다.
+
+**고친 방법**
+- `docker-compose.yml`(새 파일): 로컬용 PostgreSQL 17. 이 PC 에서만 접속되게 `127.0.0.1:5432` 로 열었다. 아이디 · 비밀번호는 개발용 값.
+- 로컬 설정: 접속 주소를 PostgreSQL 로, `ddl-auto=validate`, `spring.flyway.enabled=true`, `app.data-migrations.enabled=false`(테스트와 같은 4줄). 예전 MySQL 줄은 주석으로 남겼다. 이 파일은 Git 에 안 올라가므로 같은 내용을 `application-local.example.properties` 와 README 실행 안내에 적었다.
+- `.claude/launch.json`: 이 PC 의 환경변수 `SPRING_DATASOURCE_USERNAME` · `PASSWORD`(예전 MySQL 용)를 개발용 값으로 덮어쓴다.
+- `db/migration/README.md` · `CLAUDE.md`: 로컬도 새 방식이라고 고쳤다.
+- 로컬 데이터는 옮기지 않았다(사용자 결정 — 테스트용 데이터). MySQL 과 그 안의 데이터는 건드리지 않았다.
+
+**확인한 방법**
+- 빈 DB 에서 서버를 띄움 → Flyway 기록 0~7 모두 성공, 표 65개(기록 표 포함), `/ping` 200, `/v3/api-docs` 200, `/api/gyms` 200.
+- 처음에는 서버가 뜨지 않았다: `password authentication failed for user "root"`. 설정 파일에는 `muscleup` 이라고 썼는데 환경변수가 이겼다 → launch.json 에서 덮어써서 해결.
+
+**아직 못 한 것**
+- 로그인 뒤 화면(출석 · 캐릭터)은 보지 못했다. Google 로그인은 사용자가 직접 해야 한다. 새 DB 라 계정이 새로 만들어진다.
+- 새 DB 에는 아주대 짐이 없다. `V2` 가 관리자 계정이 있을 때만 만들기 때문(배포한 파일이라 고치지 않는다). 동아리 화면을 로컬에서 보려면 따로 넣어야 한다.
+- 운영은 아직 예전 방식이다(#85 4 · 5단계).
+
+---
+
 ## 2026-12-31 · 캐릭터가 단계가 오르면 다른 얼굴 · 덩어리 같은 몸이 됐다 — 더 귀엽게, 여자는 따로, 머리 위 근근이
 
 **불편**

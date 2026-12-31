@@ -5,7 +5,7 @@
 
 ```text
 frontend/  React 19 + Vite + Tailwind 3 (TypeScript)
-backend/   Spring Boot 3.5 (Java 17) — 로컬 MySQL, 테스트 · 운영 Postgres(ddl-auto=update)
+backend/   Spring Boot 3.5 (Java 17) — 로컬 · 테스트 · 운영 모두 Postgres(로컬은 docker compose)
 realtime/  Socket.IO 라운지 서버
 docs/      fix-log.md(수정 요약) · fixes/(코드 단위 세부 기록) · screenshots · 설계 문서
 scripts/   verify.sh(검증)
@@ -43,11 +43,14 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/ping
 
 - **백엔드 프로필 함정**: 이 PC 에 `SPRING_PROFILES_ACTIVE=mysql` 환경변수가 있어 그냥 `bootRun` 하면
   DataSource 오류가 난다. 반드시 `local` 로 덮어써서 실행한다(launch.json 에 반영됨).
+- **로컬 DB 는 Docker 의 PostgreSQL**: 서버를 켜기 전에 저장소 맨 위에서 `docker compose up -d`. 표는 Flyway 가 만든다.
+  이 PC 에는 `SPRING_DATASOURCE_USERNAME` · `PASSWORD`(예전 MySQL 용) 환경변수도 있어 설정 파일을 이긴다 — launch.json 이 개발용 값으로 덮어쓴다.
+  새 DB 는 비어 있다: 아주대 짐은 `V2` 가 관리자 계정이 있을 때만 만들므로 로컬에는 없다. 조회는 `docker exec muscleup-local-db psql -U muscleup -d muscleup`.
 - **로그인**: Google 로그인은 사용자가 직접 한다(Claude 가 계정 정보를 입력하지 않는다).
 - **로그인 없이 볼 수 있는 확인용 화면**
   - `/dev/avatars` — 픽셀 아바타 모든 변형(개발 서버에서만 열림)
   - `/attendance/share/<slug>` — 공개 출석 공유 카드. slug 는 로컬 DB 에서 읽기 전용으로 조회:
-    `SELECT share_slug FROM attendance_logs WHERE shared=1 ORDER BY id DESC LIMIT 3;`
+    `SELECT share_slug FROM attendance_logs WHERE shared ORDER BY id DESC LIMIT 3;`
 
 ---
 
@@ -95,7 +98,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/ping
   `realtime/bench/room-isolation.mjs`(`npm run check:rooms`, 개발 모드 서버)로 섞이지 않는지 본다.
 - **로컬 타입 검사가 통과해도 Vercel 에서 실패할 수 있었다**: 이 PC 상위 폴더(`C:/Users/jk636/node_modules/@types`)를 TypeScript 가 끌어왔다. 지금은 `@types/node` 를 프로젝트에 넣고 tsconfig `"types"` 를 고정했다. 새 전역 타입이 필요하면 tsconfig `types` 에 명시한다.
 - **배포 빌드는 `VITE_API_BASE` · `VITE_REALTIME_URL` 이 없으면 멈춘다**(`vite.config.ts`). 급할 땐 `SKIP_API_ENV_CHECK=1`.
-- **DB 데이터 이전은 `backend/src/main/resources/db/migration`**(Flyway, Hibernate 다음에 실행 — `config/DataMigrationRunner`). 새 칸은 엔티티에 넣고 **같은 PR 에 `postgresql/` 이전 파일도**(`ADD COLUMN IF NOT EXISTS`) — 테스트는 Flyway 가 `V0` 기준선부터 표를 만들고 Hibernate 는 `validate` 라, 빠뜨리면 테스트가 실패한다(로컬 · 운영은 아직 `update`, #85 옮기는 중). 채우기 · 옮기기는 SQL 로. 배포한 SQL 파일은 고치지 않는다(규칙: 그 폴더 README).
+- **DB 데이터 이전은 `backend/src/main/resources/db/migration`**(Flyway, Hibernate 다음에 실행 — `config/DataMigrationRunner`). 새 칸은 엔티티에 넣고 **같은 PR 에 `postgresql/` 이전 파일도**(`ADD COLUMN IF NOT EXISTS`) — 테스트는 Flyway 가 `V0` 기준선부터 표를 만들고 Hibernate 는 `validate` 라, 빠뜨리면 테스트도 로컬 서버도 뜨지 않는다(운영만 아직 `update`, #85 옮기는 중). 채우기 · 옮기기는 SQL 로. 배포한 SQL 파일은 고치지 않는다(규칙: 그 폴더 README).
 - **enum 칸에 새 값을 넣을 땐 DB 제약부터**: Hibernate 가 Postgres 에는 `CHECK (role IN (...))`, MySQL 에는 `enum(...)` 타입으로 만들어 둔다. 새 값만 코드에 넣으면 저장할 때 실패한다 → 같은 PR 에 제약을 푸는 이전 SQL(예: `V2__gyms_and_ajou_club.sql` 1번)을 넣는다.
 - **"짐(Gym)" = `WorkoutCrew`**: 동아리 · 운동 모임 · 헬스장 · PT 가 같은 테이블(`type`). 권한은 `GymPermissionService` 한 곳에서(역할 OWNER · STAFF · MEMBER). 운동 모임 화면(`/api/crew`)은 CREW 만, 짐 API 는 `/api/gyms`.
 - **서비스 워커(PWA) 시험은 Chrome 에서**: 앱 안 미리보기 브라우저는 새로고침마다 Cache Storage 를 비워 결과가 거짓으로 좋게 나온다. 빌드본은 `frontend-built`(4173)로 띄우고 Chrome 에서 `localhost:4173` 으로 본다. 화면 HTML 은 NetworkFirst(`vite.config.ts`) — `navigateFallback` 을 되살리지 않는다.
