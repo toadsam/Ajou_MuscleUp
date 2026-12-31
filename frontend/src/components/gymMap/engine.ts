@@ -15,7 +15,8 @@
 //   decor.THEME 바닥 · 벽 테마(THEMES, 1층 · 2층). decor 의 유니폼 · 머리색 · 새 직원 출근(staffLookOf) → 직원 NPC 모습과 인원.
 
 import { PLATE_ORDER } from "../gym/plates";
-import { temperament } from "../avatar/mbti";
+import { SHORTS, type Gear } from "../avatar/chibiArt";
+import { mbtiTone, type Tone } from "../avatar/look";
 import {
   DEFAULT_LAYOUT,
   SLOTS,
@@ -96,27 +97,28 @@ const C = {
   board: "#EDEBE4", cork: "#A87444", mirror: "#8FA9BA", mirrorL: "#C9DAE4", rug: "#262B33",
 };
 
-export type Tone = { skin: string; tank: string; hair: string };
-/** AvatarRenderer 의 MBTI 색 규칙과 같다 */
-export function toneForMbti(mbti?: string | null): Tone {
-  const v = (mbti ?? "").toUpperCase();
-  if (temperament(v) === "NT") return { skin: "#f3c7a9", tank: "#2F6FD0", hair: "#1e293b" };
-  if (temperament(v) === "NF") return { skin: "#f4c8b4", tank: "#F0BE2E", hair: "#3f3f46" };
-  if (temperament(v) === "SJ") return { skin: "#edc2a5", tank: "#2E9C55", hair: "#292524" };
-  if (temperament(v) === "SP") return { skin: "#f1c6aa", tank: "#D9302A", hair: "#1f2937" };
-  return { skin: "#E8B98F", tank: "#D9302A", hair: "#2B2420" };
-}
+export type { Tone } from "../avatar/look";
+/** 큰 카드 그림과 같은 MBTI 색(avatar/look.ts 한 곳에서 정한다) */
+export const toneForMbti = mbtiTone;
 
 /**
  * 작은 그림의 사람마다 다른 모양 — 큰 카드 그림(chibiArt)과 같은 값에서 온다(avatar/spriteShape.ts).
  * hair 머리 모양(시드 0..), female 여자(긴 머리 · 똥머리), stage 몸 단계 0~5, band 머리띠 색(티어 다이아 이상)
  */
-/** buddy: 머리 위 근근이(원판 색 · 장수 = 티어). 큰 그림(chibiArt buildBuddy)과 같은 규칙 */
-export type SpriteShape = { hair: number; female: boolean; stage: number; band?: string | null; buddy?: { color: string; count: number } | null };
+/** buddy: 머리 위 근근이(원판 색 · 장수 = 티어) · gear: 티어 장비(손목 붕대 · 벨트 · 무릎 보호대 · 신발) · shorts: 반바지 색. 모두 avatar/look.ts 의 resolveLook 이 정한다 */
+export type SpriteShape = {
+  hair: number;
+  female: boolean;
+  stage: number;
+  band?: string | null;
+  buddy?: { color: string; count: number } | null;
+  gear?: Gear | null;
+  shorts?: string | null;
+};
 /** h 머리 · s 피부 · k 눈(잉크) · r 민소매 · b 반바지 · w 흰색(신발 · 눈 반짝임) · p 볼(없으면 피부색) · shape 사람마다 다른 모양(없으면 기본) */
 export type Pal = Record<"h" | "s" | "k" | "r" | "b" | "w", string> & { p?: string; shape?: SpriteShape | null };
 export const BLUSH = "#EE9C86";
-export const palOf = (t: Tone, shape?: SpriteShape | null): Pal => ({ h: t.hair, s: t.skin, k: C.ink, r: t.tank, b: "#2C2D31", w: C.chalk, p: BLUSH, shape: shape ?? null });
+export const palOf = (t: Tone, shape?: SpriteShape | null): Pal => ({ h: t.hair, s: t.skin, k: C.ink, r: t.tank, b: shape?.shorts ?? SHORTS, w: C.chalk, p: BLUSH, shape: shape ?? null });
 const GUESTS: Pal[] = [
   { h: "#5A3A22", s: "#F0C7A0", k: C.ink, r: C.blue, b: "#2C2D31", w: C.chalk, p: BLUSH },
   { h: "#16161A", s: "#D9A577", k: C.ink, r: C.yellow, b: "#2C2D31", w: C.chalk, p: BLUSH },
@@ -635,10 +637,25 @@ function charCells(o: CharOpts, sh: SpriteShape | null | undefined): [number, nu
     const [lo, hi] = line === 0 ? [0, 9] : [2, 7];
     return [...row].map((ch, i) => (ch === "s" && ((pose !== "wave" && dx + i < lo) || dx + i > hi) ? "." : ch)).join("");
   };
-  body.forEach(([dx, row], i) => rows.push([8 + i, dx, clearArm(dx, row, i)]));
+  // 티어 장비(한 칸짜리): 손목 붕대 W = 팔 끝 줄의 바깥 피부, 벨트 e · 버클 u = 민소매 맨 아랫줄
+  const gear = sh?.gear ?? null;
+  const dress = (row: string, line: number) => {
+    if (!gear || line !== 2) return row;
+    let out = row;
+    if (gear.wraps && (!pose || pose === "gg")) out = out.replace(/^(\.*)(s+)/, (_, d: string, a: string) => d + "W".repeat(a.length)).replace(/(s+)(\.*)$/, (_, a: string, d: string) => "W".repeat(a.length) + d);
+    if (gear.belt) out = out.replace(/r+/, (m) => (m.length >= 4 ? "e".repeat(Math.floor((m.length - 2) / 2)) + "uu" + "e".repeat(Math.ceil((m.length - 2) / 2)) : "e".repeat(m.length)));
+    return out;
+  };
+  body.forEach(([dx, row], i) => rows.push([8 + i, dx, clearArm(dx, dress(row, i), i)]));
   const squatDown = pose === "squat" && f === 1;
   if (squatDown) rows.forEach((r) => (r[0] += 2)); // 앉으면 몸이 두 칸 내려가고 다리는 접힌다
-  if (!o.sit) (squatDown ? SQUAT_LEGS : LEGS[o.frame ?? 0]).forEach((row, i) => rows.push([(squatDown ? 14 : 12) + i, 0, row]));
+  // 무릎 보호대 n = 다리 첫 줄, 금 신발 y = 신발 칸
+  const legRow = (row: string, i: number) => {
+    let out = gear && gear.shoes.toUpperCase() !== "#EEECE6" ? row.replace(/w/g, "y") : row;
+    if (gear?.knee && !squatDown && i === 1) out = out.replace(/s/g, "n");
+    return out;
+  };
+  if (!o.sit) (squatDown ? SQUAT_LEGS : LEGS[o.frame ?? 0]).forEach((row, i) => rows.push([(squatDown ? 14 : 12) + i, 0, legRow(row, i)]));
   const cells: [number, number, string][] = [];
   for (const [dy, dx, row] of rows) {
     for (let i = 0; i < row.length; i += 1) {
@@ -680,8 +697,10 @@ export function drawChar(g: CanvasRenderingContext2D, x: number, y0: number, pal
     fill(g, x - 7, y - 8, 4, 11, C.ink);
     fill(g, x + 13, y - 8, 4, 11, C.ink);
   }
+  const gear = pal.shape?.gear ?? null;
+  const gearColor: Record<string, string | undefined> = { W: gear?.wraps ?? undefined, e: gear?.belt?.strap, u: gear?.belt?.buckle, n: gear?.knee ?? undefined, y: gear?.shoes };
   for (const [cx, cy, ch] of cells) {
-    g.fillStyle = ch === "p" ? (pal.p ?? pal.s) : ch === "d" ? (pal.shape?.band ?? pal.h) : ch === "g" ? (pal.shape?.buddy?.color ?? C.red) : (pal[ch as "h" | "s" | "k" | "r" | "b" | "w"] ?? pal.s);
+    g.fillStyle = ch === "p" ? (pal.p ?? pal.s) : ch === "d" ? (pal.shape?.band ?? pal.h) : ch === "g" ? (pal.shape?.buddy?.color ?? C.red) : (gearColor[ch] ?? pal[ch as "h" | "s" | "k" | "r" | "b" | "w"] ?? pal.s);
     g.fillRect(x + cx, y + cy, 1, 1);
   }
   if (o.over) {

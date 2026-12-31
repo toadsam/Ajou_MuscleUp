@@ -1,13 +1,12 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import AvatarRenderer from "../components/avatar/AvatarRenderer";
-import { bodyStageFor, spriteShapeOf } from "../components/avatar/spriteShape";
+import { bodyStageFor, spriteOf } from "../components/avatar/spriteShape";
 import BodyStageUp from "../components/avatar/BodyStageUp";
 import TierUp from "../components/avatar/TierUp";
 import TapAvatar from "../components/avatar/TapAvatar";
 import GeungeuniGuide from "../components/mascot/GeungeuniGuide";
 import type { GeunAction } from "../components/mascot/geungeuniArt";
-import { toneForMbti } from "../components/gymMap/engine";
 import CountUp from "../components/gym/CountUp";
 import GymMap from "../components/gymMap/GymMap";
 import type { GrowthParams } from "../components/avatar/types";
@@ -366,10 +365,8 @@ export default function Home() {
 
   const todayLog = useMemo(() => logMap.get(todayKey), [logMap, todayKey]);
   // 지도 위 작은 내 캐릭터 모양(카드 그림과 같은 머리 · 성별 · 몸 단계 · 머리띠)
-  const mapShape = useMemo(
-    () => (character ? spriteShapeOf({ ...character, pumped: (character.pumpedUntil ?? 0) > Date.now() }, character.tank ?? toneForMbti(mbti).tank) : null),
-    [character, mbti],
-  );
+  // 지도 위 작은 내 캐릭터 — 카드 그림과 같은 겉모습 계산(look.ts)을 쓴다. 따로 정했더니 지도만 다른 옷 색이었다
+  const mapSprite = useMemo(() => (character ? spriteOf({ ...character, mbti, pumped: (character.pumpedUntil ?? 0) > Date.now() }) : null), [character, mbti]);
   const isAttendanceDone = Boolean(todayLog);
   const todayLabel = todayLog
     ? todayLog.didWorkout
@@ -607,8 +604,8 @@ export default function Home() {
                 ) : undefined
               }
               mbti={mbti}
-              tank={character?.tank ?? null}
-              shape={mapShape}
+              tank={mapSprite?.tone.tank ?? null}
+              shape={mapSprite?.shape ?? null}
               weekDays={weekStats.workoutDays}
               streak={summary?.currentStreak ?? 0}
               monthCount={summary?.monthWorkoutCount}
