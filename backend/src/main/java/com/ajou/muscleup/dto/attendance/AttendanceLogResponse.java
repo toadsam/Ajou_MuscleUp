@@ -19,12 +19,8 @@ public class AttendanceLogResponse {
     private boolean didWorkout;
     @Schema(description = "본인만 보는 메모")
     private String memo;
-    @Schema(description = "공유 카드에 보이는 한마디")
-    private String shareComment;
     @Schema(description = "운동 종류: weight · cardio · stretch", example = "[\"weight\"]")
     private List<String> workoutTypes;
-    @Schema(description = "운동 강도: light · normal · hard. 없으면 null", example = "normal")
-    private String workoutIntensity;
     private List<String> mediaUrls;
     @Schema(description = "공유 중인지")
     private boolean shared;
@@ -65,9 +61,7 @@ public class AttendanceLogResponse {
                 .date(log.getDate())
                 .didWorkout(log.isDidWorkout())
                 .memo(log.getMemo())
-                .shareComment(log.getShareComment())
                 .workoutTypes(splitWorkoutTypes(log.getWorkoutTypes()))
-                .workoutIntensity(log.getWorkoutIntensity())
                 .mediaUrls(splitMediaUrls(log.getMediaUrls()))
                 .shared(log.isShared())
                 .shareSlug(log.getShareSlug())
@@ -90,9 +84,7 @@ public class AttendanceLogResponse {
                 .date(log.getDate())
                 .didWorkout(log.isDidWorkout())
                 .memo(log.getMemo())
-                .shareComment(log.getShareComment())
                 .workoutTypes(splitWorkoutTypes(log.getWorkoutTypes()))
-                .workoutIntensity(log.getWorkoutIntensity())
                 .mediaUrls(splitMediaUrls(log.getMediaUrls()))
                 .shared(log.isShared())
                 .shareSlug(log.getShareSlug())

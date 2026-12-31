@@ -27,7 +27,6 @@ type AttendanceLog = {
   didWorkout: boolean;
   memo?: string | null;
   workoutTypes?: string[] | null;
-  workoutIntensity?: string | null;
 };
 
 type AttendanceSummary = {

@@ -13,9 +13,7 @@ type AttendanceLog = {
   date: string;
   didWorkout: boolean;
   memo?: string | null;
-  shareComment?: string | null;
   workoutTypes?: string[] | null;
-  workoutIntensity?: string | null;
   mediaUrls?: string[] | null;
   shared?: boolean;
   shareSlug?: string | null;
@@ -352,10 +350,8 @@ export default function Attendance() {
           didWorkout,
           workoutTypes: didWorkout ? workoutTypes : [],
           mediaUrls,
-          // 메모 · 자랑 멘트 · 강도는 입력란을 없앴다(#94). 예전에 적어 둔 값이 수정 저장으로 지워지지 않게 그대로 돌려보낸다.
+          // 메모 입력란은 없앴다(#94). 운동 · 러닝이 남긴 요약이 수정 저장으로 지워지지 않게 그대로 돌려보낸다.
           memo: todayLog?.memo ?? null,
-          shareComment: todayLog?.shareComment ?? null,
-          workoutIntensity: didWorkout ? todayLog?.workoutIntensity ?? null : null,
         }),
       });
       setTodayLog((prev) => ({ ...(prev ?? {}), ...res, date: todayKey }));
@@ -874,11 +870,6 @@ export default function Attendance() {
               <span className={`dg-chip ${selectedLog.didWorkout ? "bg-plate-red text-white" : "bg-steel-700 text-chalk"}`}>
                 상태: {selectedLog.didWorkout ? "운동" : "휴식"}
               </span>
-              {selectedLog.workoutIntensity && (
-                <span className="dg-chip bg-plate-yellow text-black">
-                  강도: {selectedLog.workoutIntensity}
-                </span>
-              )}
               {(selectedLog.workoutTypes ?? []).map((type) => (
                 <span key={type} className="dg-chip bg-steel-700 text-chalk">
                   {type}

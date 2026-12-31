@@ -14,7 +14,7 @@ import lombok.Getter;
  *
  * AttendanceShareResponse(작성자·관리자용)에서 공개하면 안 되는 값을 뺐다.
  * - id            : 내부 PK. 공개 화면은 shareSlug 로 충분하다.
- * - memo          : 본인용 메모. 공개 문구는 shareComment 로 따로 받는다.
+ * - memo          : 본인용 메모(운동 요약).
  * - reportCount   : 신고 수. 운영 지표라 공개하지 않는다.
  * - hiddenByAdmin : 숨김 글은 애초에 404 라 필요 없다.
  */
@@ -23,9 +23,7 @@ import lombok.Getter;
 public class AttendancePublicShareResponse {
     private LocalDate date;
     private boolean didWorkout;
-    private String shareComment;
     private List<String> workoutTypes;
-    private String workoutIntensity;
     private List<String> mediaUrls;
     private String authorNickname;
     private int cheerCount;
@@ -38,9 +36,7 @@ public class AttendancePublicShareResponse {
         return AttendancePublicShareResponse.builder()
                 .date(log.getDate())
                 .didWorkout(log.isDidWorkout())
-                .shareComment(log.getShareComment())
                 .workoutTypes(split(log.getWorkoutTypes(), ","))
-                .workoutIntensity(log.getWorkoutIntensity())
                 .mediaUrls(split(log.getMediaUrls(), "\n"))
                 .authorNickname(log.getUser() != null ? log.getUser().getNickname() : null)
                 .cheerCount(log.getCheerCount())

@@ -74,12 +74,12 @@ class AttendancePointsTest {
     }
 
     @Test
-    void 강도와_메모는_저장하지만_점수에_넣지_않는다() throws Exception {
+    void 메모는_저장하지만_점수에_넣지_않고_없어진_강도는_무시한다() throws Exception {
         String body = checkIn("ap4-old@test.local",
                 "{\"didWorkout\":true,\"workoutIntensity\":\"hard\",\"memo\":\"bench PR record squat\"}");
         assertThat(exp(body)).isEqualTo(7);
-        // 예전 화면이 보낸 값은 그대로 남는다
-        assertThat((String) JsonPath.read(body, "$.workoutIntensity")).isEqualTo("hard");
+        // 캐시된 예전 화면은 강도 · 자랑 멘트를 아직 보낸다 — 오류 없이 무시하고 응답에도 싣지 않는다
+        assertThat(body).doesNotContain("workoutIntensity");
         assertThat((String) JsonPath.read(body, "$.memo")).isEqualTo("bench PR record squat");
     }
 
