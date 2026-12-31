@@ -156,15 +156,18 @@ p95가 60ms를 넘는 지점이 100명에서 200명 밖으로 밀렸습니다. �
 <details>
 <summary>세 프로세스를 띄웁니다. 백엔드 8080, 실시간 4001, 프론트 5173</summary>
 
-필요한 것: Java 17, Node 20 이상, MySQL 또는 PostgreSQL. 이메일 인증, Google 로그인, AI, S3는 키가 있을 때만 켜집니다.
+필요한 것: Java 17, Node 20 이상, Docker(로컬 PostgreSQL 용 — 저장소 맨 위에서 `docker compose up -d`). 이메일 인증, Google 로그인, AI, S3는 키가 있을 때만 켜집니다.
 
 **백엔드.** `backend/src/main/resources/application-local.example.properties`를 `application-local.properties`로 복사해 값을 채웁니다(Git에서 제외되어 있습니다).
 
 ```properties
-spring.datasource.url=jdbc:mysql://localhost:3306/muscleup?createDatabaseIfNotExist=true&serverTimezone=Asia/Seoul
-spring.datasource.username=root
-spring.datasource.password=
-spring.jpa.hibernate.ddl-auto=update
+spring.datasource.url=jdbc:postgresql://localhost:5432/muscleup
+spring.datasource.username=muscleup
+spring.datasource.password=muscleup
+spring.jpa.hibernate.ddl-auto=validate
+spring.flyway.enabled=true
+spring.flyway.locations=classpath:db/migration/common,classpath:db/migration/postgresql
+app.data-migrations.enabled=false
 jwt.secret=충분히_긴_랜덤_문자열
 cors.allowed-origins=http://localhost:5173
 app.frontend-base-url=http://localhost:5173
