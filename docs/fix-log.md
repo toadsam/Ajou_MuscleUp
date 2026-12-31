@@ -8,6 +8,30 @@
 
 ---
 
+## 2026-12-31 · 가입 신청 목록에 신청자 이메일이 실렸다 — 응답과 화면에서 빼기 (#76)
+
+**불편**
+- 운동 모임 · 짐의 가입 신청 목록(`GET /api/crew/groups/{id}/join-requests`)이 신청자 이메일을 돌려주고, 모임장 · 운영진 화면이 닉네임 아래에 그대로 보여 줬다. 처리방침에는 "이메일은 보여 주지 않아요"라고 썼다.
+
+**원인**
+- `CrewServiceImpl.listJoinRequests` 가 `CrewJoinRequestResponse.email` 을 채웠다. 친구 API 는 10월에 뺐는데 여기가 남았다.
+- 화면은 `CrewChallenge.tsx` · `GymPage.tsx` 가 이 값을 그렸다.
+
+**고친 방법**
+- 서버: `CrewJoinRequestResponse` 에서 `email` 칸을 없애고 채우는 줄을 지웠다. `userId`(승인 · 거절 · 신고 대상)는 남긴다.
+- 화면: 두 타입(`types/crew.ts` · `types/gym.ts`)의 `email` 과 두 화면의 이메일 줄, 쓰지 않게 된 `displayEmail` import 를 지웠다.
+- 서버 응답 · 타입 · `CrewChallenge.tsx` 의 이메일 줄은 사용자가 직접 고쳤고, 나머지(import · `GymPage.tsx` · 테스트)를 이어서 했다.
+
+**확인한 방법**
+- `GymControllerTest.joinRequestListHasNoEmail` 추가: 모임장이 목록을 부르면 닉네임 · `userId` 는 있고 `email` 은 없다. 신청자 본인이 부르면 403.
+- 백엔드 전체 테스트 151개 통과. `bash scripts/verify.sh --quick` 통과(타입 검사 0 오류, 린트는 늘지 않음).
+
+**아직 못 한 것**
+- 로그인한 모임장 화면은 직접 보지 못했다(코드에서 이메일 줄이 없어진 것까지 확인).
+- 닉네임이 같은 신청자를 구분할 방법은 따로 두지 않았다.
+
+---
+
 ## 2026-12-31 · 출석의 강도 · 자랑 멘트를 코드에서 걷어 내기 (#94 후속, 칸 지우기 1/2)
 
 **불편** #94 에서 출석 화면의 강도 · 메모 · 자랑 멘트 입력란을 없앴는데, DB 칸과 그 칸을 나르는 코드는 그대로였다. 화면은 예전 값을 지키려고 받은 값을 그대로 돌려보내고 있었다.
