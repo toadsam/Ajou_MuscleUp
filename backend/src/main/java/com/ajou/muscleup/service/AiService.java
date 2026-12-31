@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -14,7 +16,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -26,6 +30,7 @@ import java.util.regex.Pattern;
 
 @Service
 public class AiService {
+    private static final Logger log = LoggerFactory.getLogger(AiService.class);
     private static final Pattern NUMBER_PATTERN = Pattern.compile("-?\\d+(?:[.,]\\d+)?");
     private static final List<String> CORE_METRIC_KEYS = List.of(
             "weight_kg", "skeletal_muscle_kg", "body_fat_percent", "visceral_fat_level"
@@ -54,6 +59,17 @@ public class AiService {
     @Value("${openai.model.vision:gpt-4.1-mini}")
     private String visionModel;
 
+    @Value("${openai.timeout.text:30s}")
+    private Duration textTimeout;
+
+    @Value("${openai.timeout.vision:60s}")
+    private Duration visionTimeout;
+
+    /** 하나를 같이 쓴다(연결 재사용). 연결은 5초 안에 안 되면 포기. */
+    private final HttpClient http = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
+
     public String requestCompletion(String systemPrompt, String userPrompt) {
         String key = resolveApiKey();
         try {
@@ -71,30 +87,11 @@ public class AiService {
             root.set("messages", messages);
             root.put("temperature", 0.4);
 
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(openAiBase + "/v1/chat/completions"))
-                    .header("Authorization", "Bearer " + key)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(root.toString(), StandardCharsets.UTF_8))
-                    .build();
-
-            HttpResponse<String> resp = HttpClient.newHttpClient()
-                    .send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-
-            if (resp.statusCode() >= 300) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI ?占쎈떟???占쏀뙣?占쎌뒿?占쎈떎: " + resp.statusCode());
-            }
-
-            JsonNode rootNode = objectMapper.readTree(resp.body());
-            String content = rootNode.path("choices").path(0).path("message").path("content").asText("");
-            if (content.isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI ?占쎈떟 ?占쎌떇???占쎈컮瑜댐옙? ?占쎌뒿?占쎈떎.");
-            }
-            return sanitizeMarkdown(content);
+            return sanitizeMarkdown(callOpenAi(key, root, textTimeout));
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI ?占쎌텧 占??占쎈쪟媛 諛쒖깮?占쎌뒿?占쎈떎.", e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 호출 중 오류가 났어요. 잠시 후 다시 시도해 주세요.", e);
         }
     }
 
@@ -134,7 +131,7 @@ public class AiService {
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "InBody AI processing failed.", e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "인바디 분석 중 오류가 났어요. 잠시 후 다시 시도해 주세요.", e);
         }
     }
 
@@ -178,36 +175,48 @@ public class AiService {
             root.set("messages", messages);
             root.set("response_format", buildInbodyJsonSchemaFormat());
 
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(openAiBase + "/v1/chat/completions"))
-                    .header("Authorization", "Bearer " + key)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(root.toString(), StandardCharsets.UTF_8))
-                    .build();
-
-            HttpResponse<String> resp = HttpClient.newHttpClient()
-                    .send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-
-            if (resp.statusCode() >= 300) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI confirmed-metric analysis failed: " + resp.statusCode());
-            }
-            JsonNode rootNode = objectMapper.readTree(resp.body());
-            String content = rootNode.path("choices").path(0).path("message").path("content").asText("");
-            if (content.isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI response was empty.");
-            }
-            return parseInbodyJson(content);
+            return parseInbodyJson(callOpenAi(key, root, textTimeout));
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "InBody confirmed-metric processing failed.", e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "인바디 분석 중 오류가 났어요. 잠시 후 다시 시도해 주세요.", e);
         }
+    }
+
+    /** OpenAI 에 보내고 답 글만 꺼낸다. 정해진 시간 안에 답이 없으면 504. */
+    private String callOpenAi(String key, ObjectNode root, Duration timeout) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(openAiBase + "/v1/chat/completions"))
+                .header("Authorization", "Bearer " + key)
+                .header("Content-Type", "application/json")
+                .timeout(timeout)
+                .POST(HttpRequest.BodyPublishers.ofString(root.toString(), StandardCharsets.UTF_8))
+                .build();
+
+        HttpResponse<String> resp;
+        try {
+            resp = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (HttpTimeoutException e) {
+            throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT,
+                    "AI 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.");
+        }
+
+        if (resp.statusCode() >= 300) {
+            log.warn("OpenAI 응답 실패: status={}", resp.statusCode());
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 가 답하지 못했어요. 잠시 후 다시 시도해 주세요.");
+        }
+        String content = objectMapper.readTree(resp.body())
+                .path("choices").path(0).path("message").path("content").asText("");
+        if (content.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 가 빈 답을 보냈어요. 다시 시도해 주세요.");
+        }
+        return content;
     }
 
     private String resolveApiKey() {
         String key = (openAiKeyProp != null && !openAiKeyProp.isBlank()) ? openAiKeyProp : System.getenv("OPENAI_API_KEY");
         if (key == null || key.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "OPENAI_API_KEY媛 ?占쎌젙?占쏙옙? ?占쎌븯?占쎈땲??");
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "AI 기능이 아직 준비되지 않았어요.");
         }
         return key;
     }
@@ -404,26 +413,7 @@ public class AiService {
         root.set("messages", messages);
         root.set("response_format", buildInbodyJsonSchemaFormat());
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(openAiBase + "/v1/chat/completions"))
-                .header("Authorization", "Bearer " + key)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(root.toString(), StandardCharsets.UTF_8))
-                .build();
-
-        HttpResponse<String> resp = HttpClient.newHttpClient()
-                .send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-
-        if (resp.statusCode() >= 300) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI image analysis failed: " + resp.statusCode());
-        }
-
-        JsonNode rootNode = objectMapper.readTree(resp.body());
-        String content = rootNode.path("choices").path(0).path("message").path("content").asText("");
-        if (content.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI response was empty.");
-        }
-        return parseInbodyJson(content);
+        return parseInbodyJson(callOpenAi(key, root, visionTimeout));
     }
 
     private String buildInbodyVisionPrompt(
