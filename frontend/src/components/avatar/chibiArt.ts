@@ -5,10 +5,13 @@
 // 머리: 둥근 이마 · 아래가 통통한 볼(만두형), 머리카락은 얼굴보다 한 칸 넓게 부풀고 앞머리 끝이 들쭉날쭉.
 // 눈: 2칸 폭 × 3~4칸 높이, 왼쪽 위 하이라이트 + 아래 반사광. 볼터치. 표정 5가지(기본 · 웃음 · 힘줌 · 지침 · 반짝).
 // 몸 단계 bodyStage 0~5 — 단계마다 실루엣이 확실히 다르게:
-//   0 새싹 가는 팔 · 좁은 어깨 / 1 입문 팔 두께 2 / 2 근력 둥근 어깨 · 작은 알통 / 3 벌크 V자 · 가슴선 · 승모 · 키 +1
-//   4 괴력 굵은 팔 · 큰 알통 · 가슴 가르는 선 / 5 전설 최대 + 어깨 윤기 · 반짝
+//   0 새싹 가는 팔 · 좁은 어깨 / 1 입문 팔 두께 2 / 2 근력 둥근 어깨 · 작은 알통 / 3 벌크 V자 · 가슴선 · 승모
+//   4 괴력 끈 나시 · 큰 알통 · 가슴 가르는 선 · 키 +1 / 5 전설 최대 + 어깨 윤기 · 반짝
+// 2026-12-31 더 귀엽게: 머리를 키우고(13줄 · 반폭 8) 몸을 줄였다. 얼굴은 모든 단계에서 같다(기본도 살짝 웃는 입 · 눈 깜빡임 lids).
+//   머리 위 근근이(buddy): 아바타만의 생김새 — 원판 색 · 장수가 티어, 기분이 기록. 다른 게임 치비와 그림자부터 다르게.
+//   남자는 어깨 · 팔 최대치를 줄여 둥글게, 여자는 따로 STAGE_F(허리선 · 골반 · 크롭탑 · 레깅스 · 11자 복근).
 // 셀 셰이딩: 피부 · 민소매 · 반바지 아래쪽 · 안쪽에 한 단계 어두운 색, 머리카락 · 어깨에 하이라이트.
-import { BAR, Grid, INK, IRON, shade } from "./pixelGrid";
+import { BAR, COLLAR, Grid, INK, IRON, shade } from "./pixelGrid";
 import { drawBar, type ActionKind, type Equip, type PixelAction, type PixelAvatarArt, type PixelEffect } from "./pixelAvatar";
 
 export type ChibiVariant = "A" | "B" | "C";
@@ -40,7 +43,44 @@ export type ChibiSpec = {
   eyeColor?: string;
   /** 볼터치(그림자는 끈다). 기본 켜짐 */
   blush?: boolean;
+  /** 머리 위 근근이. 원판 색 · 장수는 티어, 기분은 기록(쉬면 졸고 운동 직후엔 뛴다). 운동 동작 중에는 그리지 않는다 */
+  buddy?: { tierStep: number; mood: BuddyMood } | null;
 };
+
+export type BuddyMood = "idle" | "happy" | "sleepy";
+/**
+ * 근근이 원판 — 티어 0(BRONZE) ~ 7(CHALLENGER)을 실제 원판 규격 색 순서로: 초록(10kg) → 노랑(15kg) → 파랑(20kg) → 빨강(25kg).
+ * 색마다 한 장 → 두 장으로 두 티어씩 쓴다.
+ */
+const BUDDY_PLATE = ["#2E9C55", "#F0BE2E", "#2F6FD0", "#D9302A"];
+export const buddyPlateOf = (tierStep: number) => {
+  const t = Math.max(0, Math.min(7, Math.round(tierStep)));
+  return { color: BUDDY_PLATE[Math.floor(t / 2)], count: (t % 2) + 1 };
+};
+
+/** 머리 위 근근이(가로 아령): 흰 몸 8×4 · 쇠 이음 · 양쪽 원판. top 은 맨 윗줄 */
+function buildBuddy(top: number, tierStep: number, mood: BuddyMood) {
+  const g = new Grid();
+  const { color, count } = buddyPlateOf(tierStep);
+  const dark = shade(color, 0.28);
+  g.mirrorRect(5, 6, top, top + 4, color);
+  g.mirrorRect(5, 5, top, top + 4, dark);
+  if (count === 2) g.mirrorRect(4, 4, top + 1, top + 3, color);
+  g.mirrorRect(7, 7, top + 1, top + 3, COLLAR);
+  g.rect(8, 15, top + 1, top + 4, "#F7F5EF");
+  g.rect(8, 15, top + 4, top + 4, "#D9DCE2");
+  const eye = "#2A2430";
+  if (mood === "sleepy") {
+    g.mirrorRect(9, 10, top + 2, top + 2, eye); // 감은 눈
+  } else {
+    g.mirrorRect(10, 10, top + 1, top + 2, eye);
+    if (mood === "happy") g.rect(11, 12, top + 2, top + 3, MOUTH); // 활짝 벌린 입
+    else g.rect(11, 12, top + 3, top + 3, MOUTH);
+  }
+  g.mirrorSet(9, top + 3, PINK);
+  g.outline();
+  return g.runs();
+}
 
 /** 몸 단계 이름(0~5) — 화면 글자 */
 export const BODY_STAGE_NAMES = ["새싹", "입문", "근력", "벌크", "괴력", "전설"];
@@ -80,7 +120,7 @@ type Box = { x0: number; x1: number; y0: number; y1: number };
 
 const VARIANT: Record<ChibiVariant, { head: number; headHW: number; eyeH: number; legs: number; torso: number }> = {
   A: { head: 14, headHW: 8, eyeH: 4, legs: 2, torso: 6 },
-  B: { head: 12, headHW: 7, eyeH: 3, legs: 3, torso: 7 },
+  B: { head: 13, headHW: 8, eyeH: 3, legs: 3, torso: 6 },
   C: { head: 10, headHW: 6, eyeH: 3, legs: 4, torso: 8 },
 };
 
@@ -90,20 +130,40 @@ const VARIANT: Record<ChibiVariant, { head: number; headHW: number; eyeH: number
  * 승모(머리 옆으로 솟는 줄) · 허벅지 · 종아리 · 목(새싹만 보인다) · 알통 봉우리(알통 자세)
  * 민소매: 0~1 헐렁(아래가 퍼짐) · 2~3 몸에 붙음(V) · 4~5 끈 나시(스트링어, 옆구리 · 어깨 근육이 드러남)
  */
-const STAGE = {
+const STAGE_M = {
   shoulderHW: [3, 5, 6, 8, 9, 10],
-  waistHW: [3, 3, 4, 4, 5, 5],
-  armT: [1, 2, 2, 3, 4, 5],
-  bicep: [0, 0, 1, 2, 3, 3],
-  legW: [1, 2, 3, 3, 4, 5],
-  quad: [0, 0, 0, 1, 1, 2],
-  height: [-1, 0, 0, 1, 2, 2],
-  trap: [0, 0, 0, 1, 2, 3],
+  waistHW: [3, 3, 4, 4, 4, 5],
+  hip: [0, 0, 0, 0, 0, 0],
+  armT: [1, 2, 2, 3, 3, 4],
+  bicep: [0, 0, 1, 2, 2, 2],
+  legW: [1, 2, 2, 3, 3, 4],
+  quad: [0, 0, 0, 1, 1, 1],
+  height: [-1, 0, 0, 0, 0, 1],
+  trap: [0, 0, 0, 1, 1, 2],
   neck: [1, 0, 0, 0, 0, 0],
-  peak: [0, 1, 2, 3, 4, 5],
+  peak: [0, 1, 2, 3, 3, 4],
+};
+/**
+ * 여자 치수(2026-12-31) — 남자와 같은 틀을 쓰지 않는다(사용자: "불끈불끈이 아니라 여성미 있는 이쁜 몸").
+ * 어깨 · 팔은 거의 그대로 두고 허리가 들어가고 골반(hip)이 나온다. 승모 · 바깥으로 솟는 알통 없음.
+ * 옷으로 단계를 보여 준다: 0~1 헐렁 · 2 몸에 붙음 · 3 크롭탑 · 4~5 크롭탑 + 레깅스 + 11자 복근
+ */
+const STAGE_F: typeof STAGE_M = {
+  shoulderHW: [3, 4, 5, 6, 6, 6],
+  waistHW: [3, 3, 3, 3, 3, 3],
+  hip: [0, 0, 0, 1, 1, 2],
+  armT: [1, 1, 2, 2, 2, 2],
+  bicep: [0, 0, 0, 0, 0, 0],
+  legW: [1, 2, 2, 2, 3, 3],
+  quad: [0, 0, 0, 0, 0, 0],
+  height: [-1, 0, 0, 0, 0, 1],
+  trap: [0, 0, 0, 0, 0, 0],
+  neck: [1, 0, 0, 0, 0, 0],
+  peak: [0, 0, 1, 1, 2, 2],
 };
 type TankStyle = "loose" | "fitted" | "stringer";
-const tankStyleOf = (s: number): TankStyle => (s <= 1 ? "loose" : s <= 3 ? "fitted" : "stringer");
+const tankStyleOf = (s: number, female: boolean): TankStyle =>
+  female ? (s <= 1 ? "loose" : s === 2 ? "fitted" : "stringer") : s <= 1 ? "loose" : s <= 3 ? "fitted" : "stringer";
 
 const PINK = "#F4A3A3";
 const WHITE = "#FFFFFF";
@@ -118,6 +178,8 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
   const g = new Grid();
   const v = VARIANT[spec.variant];
   const s = spec.bodyStage;
+  const STAGE = spec.female ? STAGE_F : STAGE_M;
+  const leggings = spec.female && s >= 4; // 레깅스: 다리를 반바지 색으로
   const skin = spec.colors.skin;
   const skinShade = shade(skin, 0.15);
   const skinLight = shade(skin, -0.25);
@@ -128,6 +190,8 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
   const tankShade = shade(tank, 0.24);
   const tankLight = shade(tank, -0.18);
   const shortsShade = shade(SHORTS, 0.35);
+  const legColor = leggings ? SHORTS : skin;
+  const legShade = leggings ? shortsShade : skinShade;
 
   // ---- 세로 배치(아래에서 위로) ----
   const bottom = 30;
@@ -146,7 +210,7 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
   const legW = STAGE.legW[s];
   const quad = STAGE.quad[s];
   const xs = 12 - shoulderHW; // 왼쪽 어깨 끝 열
-  const tankStyle = tankStyleOf(s);
+  const tankStyle = tankStyleOf(s, spec.female);
   const delt = s >= 2 ? armT + 1 : armT; // 어깨(삼각근) 폭
   const tier = spec.tierStep ?? 0;
   let wrist: { x0: number; x1: number; y: number } | null = null; // 손목(보호대 자리)
@@ -205,17 +269,17 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
     // 정면에서 본 앉은 자세: 무릎이 반바지 옆으로 벌어지고 발은 넓게
     const kx0 = Math.min(legX0 - 2, 12 - (waistHW + 1) - 2);
     const kx1 = kx0 + legW;
-    g.mirrorRect(kx0, kx1, legTop + drop - 2, shoeTop - 1, skin);
-    g.mirrorRect(kx0, kx0, legTop + drop - 2, shoeTop - 1, skinShade);
+    g.mirrorRect(kx0, kx1, legTop + drop - 2, shoeTop - 1, legColor);
+    g.mirrorRect(kx0, kx0, legTop + drop - 2, shoeTop - 1, legShade);
     g.mirrorRect(kx0 - 1, kx1, shoeTop, bottom, shoeColor);
     g.mirrorRect(kx0 - 1, kx1, bottom, bottom, "#B9B7B0");
   } else if (raisedLegs) {
     // 다리 들기: 다리가 앞으로 올라와 바닥이 비고, 신발 바닥은 몸 앞(아래 "몸 앞 기구")에 그린다
   } else {
     g.oy = kind === "pullup" ? drop : 0; // 턱걸이로 올라가면 다리도 같이
-    g.mirrorRect(legX0, 10, legTop, shoeTop - 1, skin);
-    if (legW >= 2) g.mirrorRect(legX0, legX0, legTop, shoeTop - 1, skinShade);
-    if (quad >= 1 && v.legs >= 3) g.mirrorRect(legX0 - 1, legX0 - 1, legTop + 1, legTop + 1, skin); // 종아리
+    g.mirrorRect(legX0, 10, legTop, shoeTop - 1, legColor);
+    if (legW >= 2) g.mirrorRect(legX0, legX0, legTop, shoeTop - 1, legShade);
+    if (quad >= 1 && v.legs >= 3) g.mirrorRect(legX0 - 1, legX0 - 1, legTop + 1, legTop + 1, legColor); // 종아리
     g.mirrorRect(legX0 - 1, 10, shoeTop, bottom, SHOE);
     g.mirrorRect(legX0 - 1, 10, bottom, bottom, "#B9B7B0");
     g.mirrorSet(legX0 - 1, shoeTop, null); // 신발 앞코 둥글게
@@ -224,7 +288,7 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
   g.oy = drop; // 여기부터 몸통 · 머리는 몸과 같이 움직인다
 
   // ---- 반바지: 허벅지가 굵으면 아래가 퍼진다 ----
-  const shortsHW = waistHW + 1;
+  const shortsHW = waistHW + 1 + STAGE.hip[s]; // 여자는 골반이 허리보다 넓다
   g.band(shortsHW, shortsTop, legTop - 1, SHORTS);
   if (quad > 0) {
     g.band(shortsHW + quad, legTop - 2, legTop - 1, SHORTS);
@@ -258,12 +322,12 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
     for (let r = 0; r < torsoRows; r += 1) g.band(taperHW(r), torsoTop + r, torsoTop + r, skin);
     g.mirrorRect(12 - topHW + 1, 12 - topHW + 2, torsoTop + 1, torsoTop + 1, skinLight); // 가슴 윤기
     if (spec.female) {
-      // 크롭탑: 가슴만 덮고, 아래는 복근(가운데 선 + 가로 마디)
-      for (let r = 0; r <= 3; r += 1) g.band(taperHW(r) - 1, torsoTop + r, torsoTop + r, tank);
-      g.band(taperHW(3) - 1, torsoTop + 3, torsoTop + 3, tankShade);
-      g.rect(11, 12, torsoTop + 5, torsoTop + torsoRows - 1, skinShade);
-      for (let r = torsoTop + 5; r < torsoTop + torsoRows - 1; r += 2) g.rect(9, 14, r, r, skinShade);
-      g.rect(11, 12, torsoTop + 5, torsoTop + torsoRows - 1, skinShade);
+      // 크롭탑: 가슴 세 줄만 덮고 아래는 맨 허리. 4단계부터 11자 복근(세로 두 줄 — 가로 마디는 그리지 않는다)
+      // (첫 줄은 턱에 가려서 네 줄을 칠해야 세 줄이 보인다)
+      for (let r = 0; r <= 3; r += 1) g.band(topHW, torsoTop + r, torsoTop + r, tank);
+      g.band(topHW, torsoTop + 3, torsoTop + 3, tankShade);
+      g.rect(11, 12, torsoTop + 1, torsoTop + 1, skin); // 목선
+      if (s >= 4) g.mirrorRect(10, 10, torsoTop + 4, torsoTop + torsoRows - 1, skinShade);
     } else {
       // 끈 나시: 앞판이 몸통을 거의 덮고 옆구리(광배) 한 칸 · 어깨 · 가슴 윗부분만 살
       for (let r = 2; r < torsoRows; r += 1) g.band(Math.max(2, taperHW(r) - 1), torsoTop + r, torsoTop + r, tank);
@@ -306,7 +370,7 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
     if (s >= 2) g.mirrorSet(xs, torsoTop, null); // 둥근 모서리
     if (s >= 3) g.mirrorRect(xs + 1, xs + 2, torsoTop, torsoTop, skinLight); // 어깨 윤기
     // 위팔 · 팔뚝 — 큰 단계(4+)는 알통 아래부터 바깥으로 한 칸 벌린다(광배가 넓어 팔이 뜬다)
-    const flare = s >= 4 ? 1 : 0;
+    const flare = !spec.female && s >= 5 ? 1 : 0;
     const split = torsoTop + 3 + STAGE.bicep[s];
     g.mirrorRect(ax0, inner, torsoTop + 2, split - 1, skin);
     g.mirrorRect(ax0 - flare, inner - flare, split, armBottom - 1, skin);
@@ -509,6 +573,7 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
   const exR = 23 - exL - (eyeW - 1); // 거울
   const last = eyeRow + v.eyeH - 1;
   const eyeInk = spec.eyeColor ?? INK;
+  const lids: { x: number; y: number; w: number; h: number; color: string }[] = [];
   const eye = (x: number) => {
     const left = x < 12;
     if (ex === "wink" && !left) {
@@ -546,6 +611,8 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
       return;
     }
     g.rect(x, x + eyeW - 1, eyeRow, last, eyeInk);
+    if (spec.female) g.set(left ? x - 1 : x + eyeW, eyeRow, eyeInk); // 속눈썹(바깥쪽 한 칸)
+    lids.push({ x, y: eyeRow + drop, w: eyeW, h: v.eyeH - 1, color: skin }); // 깜빡임: 맨 아랫줄만 남기고 덮는다
     g.set(x + 1, last, IRIS); // 아래 반사광
     g.set(x, eyeRow, ex === "sparkle" ? STAR : WHITE); // 하이라이트(빛은 왼쪽 위)
     if (v.eyeH >= 4) g.set(x, eyeRow + 1, ex === "sparkle" ? WHITE : WHITE);
@@ -581,14 +648,17 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
     g.set(12, my, INK);
     g.set(13, my - 1, INK);
   } else {
-    g.rect(11, 12, my - 1, my - 1, INK);
+    // 기본도 살짝 웃는 입(양 끝이 한 칸 올라간다) — 어느 단계든 같은 얼굴
+    g.set(10, my - 1, INK);
+    g.rect(11, 12, my, my, INK);
+    g.set(13, my - 1, INK);
   }
 
   // ---- 몸 앞 기구: 바벨(데드 · 프레스 시작 · 컬) · 덤벨 — 주먹이 봉을 쥐게 다시 칠한다 ----
   g.oy = 0;
   if (raisedLegs) {
     // 앞으로 든 다리: 반바지 앞에 정강이 끝과 신발 바닥이 보인다
-    g.mirrorRect(legX0, 10, legTop - 3, legTop - 2, skin);
+    g.mirrorRect(legX0, 10, legTop - 3, legTop - 2, legColor);
     g.mirrorRect(legX0 - 1, 10, legTop - 1, legTop + 1, shoeColor);
     g.mirrorRect(legX0, 9, legTop, legTop, "#B9B7B0");
   }
@@ -631,7 +701,9 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
     effects.push({ x: xs + 1, y: headBottom - 2, w: 1, h: 1, color: "#E8E6E0", className: "pxa-dust", delay: 200 });
     effects.push({ x: 22 - xs, y: headBottom - 1, w: 1, h: 1, color: "#E8E6E0", className: "pxa-dust", delay: 550 });
   }
-  if (spec.resting) effects.push({ x: hx1 + 2, y: headTop - 1, w: 2, h: 1, color: "#9EC1E8", className: "pxa-zz", delay: 0 });
+  const buddyOn = !!spec.buddy && !act;
+  const buddyMood: BuddyMood = spec.resting ? "sleepy" : (spec.buddy?.mood ?? "idle");
+  if (spec.resting || (buddyOn && buddyMood === "sleepy")) effects.push({ x: hx1 + 2, y: headTop - (buddyOn ? 5 : 1), w: 2, h: 1, color: "#9EC1E8", className: "pxa-zz", delay: 0 });
   const sk = spec.skills;
   if (sk?.aura) {
     [[hx0 - 3, headTop + 6], [hx1 + 3, headTop + 7], [xs - 2, torsoTop + 3], [23 - xs + 2, torsoTop + 4]].forEach(([x, y], i) =>
@@ -650,6 +722,9 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
   return {
     runs: g.runs(),
     effects,
+    lids,
+    // 머리카락 맨 윗줄에 걸터앉는다(아랫줄이 headTop - 2). 삐죽 머리 · 똥머리는 근근이 뒤로 간다
+    buddy: buddyOn && spec.buddy ? { runs: buildBuddy(headTop - 6, spec.buddy.tierStep, buddyMood), mood: buddyMood } : undefined,
     regions: {
       face: { x: hx0, y: headTop + drop, w: hw * 2, h: v.head },
       body: { x: xs, y: torsoTop + drop, w: shoulderHW * 2, h: torsoRows },

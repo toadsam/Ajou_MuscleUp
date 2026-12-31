@@ -145,7 +145,7 @@ export default function DevAvatars() {
 
       {/* ── 치비 시안 B(2026-10-20, 사용자 선택): 머리 큰 2.5등신 · 몸 단계 0 새싹 → 5 전설. 실제 화면은 아직 아래의 지금 그림 ── */}
       <section className="space-y-4" id="chibi">
-        <h2 className="font-bold text-plate-yellow">치비 시안 B — 몸 단계 0 새싹 → 5 전설 (헐렁한 민소매 → 몸에 붙는 V → 끈 나시 · 크롭탑)</h2>
+        <h2 className="font-bold text-plate-yellow">치비 — 몸 단계 0 새싹 → 5 전설 (남: 헐렁 → 몸에 붙는 V → 끈 나시 / 여: 헐렁 → 몸에 붙음 → 크롭탑 → 레깅스)</h2>
         {[
           { label: "남 · 서기", female: false, pose: "stand" as const, seed: "jaehun", mbti: "ESTJ" },
           { label: "남 · 알통", female: false, pose: "flex" as const, seed: "jaehun", mbti: "ESTJ" },
@@ -164,7 +164,7 @@ export default function DevAvatars() {
                     bodyStage={s}
                     fat={0}
                     female={row.female}
-                    expression={row.pose === "flex" ? "strain" : s >= 4 ? "smile" : "normal"}
+                    expression={row.pose === "flex" ? "strain" : "normal"}
                     pose={row.pose}
                     size={120}
                   />
@@ -173,6 +173,39 @@ export default function DevAvatars() {
             </div>
           </div>
         ))}
+        <div className="space-y-2">
+          <p className="text-sm text-steel-300">머리 위 근근이 — 티어 8개(원판 색 · 장수) · 기분(쉬는 중 · 끊길 때 졸음 · 운동 직후 폴짝) · 작은 크기</p>
+          <div className="grid grid-cols-4 gap-3 md:grid-cols-8">
+            {(["BRONZE", "SILVER", "GOLD", "PLATINUM", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"] as const).map((tier, i) => (
+              <Cell key={tier} label={tier}>
+                <AvatarRenderer avatarSeed={i % 2 ? "mina" : "jaehun"} tier={tier} stage={1} gender={i % 2 ? "FEMALE" : "MALE"} mbti={i % 2 ? "ENFP" : "ESTJ"} bodyStage={Math.min(5, i)} size={104} />
+              </Cell>
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
+            <Cell label="끊길 위험 · 졸음">
+              <AvatarRenderer avatarSeed="jaehun" tier="GOLD" stage={1} gender="MALE" mbti="ESTJ" bodyStage={2} attendanceRisk="warning" size={112} />
+            </Cell>
+            <Cell label="운동 직후 · 폴짝">
+              <AvatarRenderer avatarSeed="mina" tier="GOLD" stage={1} gender="FEMALE" mbti="ENFP" bodyStage={3} pumped size={112} />
+            </Cell>
+            <Cell label="알통 자세">
+              <AvatarRenderer avatarSeed="jaehun" tier="DIAMOND" stage={3} gender="MALE" mbti="ESTJ" bodyStage={4} size={112} />
+            </Cell>
+            <Cell label="똥머리 위">
+              <AvatarRenderer avatarSeed="seoyeon" tier="SILVER" stage={1} gender="FEMALE" mbti="ISTJ" bodyStage={2} size={112} />
+            </Cell>
+            <Cell label="작은 크기 56 · 40">
+              <div className="flex items-end gap-2">
+                <AvatarRenderer avatarSeed="jaehun" tier="DIAMOND" stage={1} gender="MALE" mbti="ESTJ" bodyStage={2} size={56} />
+                <AvatarRenderer avatarSeed="mina" tier="GOLD" stage={1} gender="FEMALE" mbti="ENFP" bodyStage={3} size={40} />
+              </div>
+            </Cell>
+            <Cell label="근근이 끔(buddy=false)">
+              <AvatarRenderer avatarSeed="jaehun" tier="GOLD" stage={1} gender="MALE" mbti="ESTJ" bodyStage={2} buddy={false} size={112} />
+            </Cell>
+          </div>
+        </div>
         <div className="space-y-2">
           <p className="text-sm text-steel-300">표정 6가지(단계 2) · 체지방 · 머리 모양</p>
           <div className="grid grid-cols-3 gap-3 md:grid-cols-6">

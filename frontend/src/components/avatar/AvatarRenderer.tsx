@@ -40,6 +40,8 @@ type Props = {
   celebrate?: boolean;
   /** 치비 표정을 직접 고른다(누르면 반응 — 윙크 등). 없으면 상태로 정한다 */
   expression?: ChibiExpression | null;
+  /** false 면 머리 위 근근이를 그리지 않는다 */
+  buddy?: boolean;
   /** false 면 "휴식 중" · "경고" · "다시 시작해요" 띠와 지친 표정을 끈다(축하 창 속 캐릭터) */
   banner?: boolean;
 };
@@ -94,6 +96,7 @@ export default function AvatarRenderer({
   celebrate = false,
   expression: expressionOverride = null,
   banner = true,
+  buddy = true,
 }: Props) {
   const [persistedAppearance, setPersistedAppearance] = useState(() => loadAppearanceBySeed(avatarSeed));
 
@@ -176,9 +179,7 @@ export default function AvatarRenderer({
           ? "tired"
           : pumpedNow
             ? "smile"
-            : chibiPose === "flex" || tierStep >= 5
-              ? "smile"
-              : "normal");
+            : "normal"); // 자세 · 티어로 얼굴을 바꾸지 않는다 — 몸이 커져도 같은 얼굴(2026-12-31)
       return buildChibi({
         variant: "B",
         bodyStage: chibiStage,
@@ -193,6 +194,10 @@ export default function AvatarRenderer({
         emblem,
         pumped: pumpedNow,
         action: chibiAct,
+        // 근근이 기분: 쉬는 중 · 출석이 끊길 때는 졸고, 운동 직후 · 이긴 순간엔 뛴다
+        buddy: buddy
+          ? { tierStep, mood: resolvedResting || resolvedAttendanceRisk !== "normal" ? "sleepy" : pumpedNow || celebrate ? "happy" : "idle" }
+          : null,
         skills: { aura: skills.has("aura"), wave: skills.has("wave"), burst: skills.has("burst") },
       });
     }
@@ -242,6 +247,7 @@ export default function AvatarRenderer({
     bodyStage,
     celebrate,
     expressionOverride,
+    buddy,
   ]);
 
   const y = (row: number) => row * CELL;
@@ -251,6 +257,14 @@ export default function AvatarRenderer({
   const cell = (run: { x: number; y: number; w: number; color: string }) => (
     <rect key={`${run.x}:${run.y}`} x={run.x * CELL} y={y(run.y)} width={run.w * CELL} height={CELL} fill={run.color} />
   );
+  // 눈 깜빡임: 여럿이 한 화면에 있어도 동시에 감지 않게 시드로 박자를 어긋나게
+  const blinkDelay = -([...(avatarSeed || "seed")].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 40) * 100;
+  const lids = (art.lids ?? []).map((lid, i) => (
+    <rect key={`lid-${i}`} className="pxa-blink" style={{ animationDelay: `${blinkDelay}ms` }} x={lid.x * CELL} y={y(lid.y)} width={lid.w * CELL} height={lid.h * CELL} fill={lid.color} />
+  ));
+  const buddyArt = art.buddy ? (
+    <g className={art.buddy.mood === "happy" ? "pxa-buddy-hop" : undefined}>{art.buddy.runs.map((run) => cell({ ...run, y: run.y }))}</g>
+  ) : null;
   const region = (r: { x: number; y: number; w: number; h: number }) => ({
     x: r.x * CELL,
     y: y(r.y),
@@ -260,7 +274,7 @@ export default function AvatarRenderer({
 
   return (
     <div
-      className={`avatar-shell-v2 ${motionClass} avatar-tier-${tier.toLowerCase()} ${resolvedGender === "FEMALE" ? "avatar-gender-female" : "avatar-gender-male"} ${resolvedResting ? "avatar-resting" : ""} ${resolvedAttendanceRisk === "warning" ? "avatar-risk-warning" : ""} ${resolvedAttendanceRisk === "critical" ? "avatar-risk-critical" : ""} ${tierPreset.burst ? "avatar-master-burst" : ""} ${celebrate ? "avatar-victory" : ""}`}
+      className={`avatar-shell-v2 ${motionClass} avatar-tier-${tier.toLowerCase()} ${resolvedGender === "FEMALE" ? "avatar-gender-female" : "avatar-gender-male"} ${resolvedResting ? "avatar-resting" : ""} ${resolvedAttendanceRisk === "warning" ? "avatar-risk-warning" : ""} ${resolvedAttendanceRisk === "critical" ? "avatar-risk-critical" : ""} ${tierPreset.burst ? "avatar-master-burst" : ""} ${celebrate ? "avatar-victory" : ""} ${art.buddy ? "avatar-has-buddy" : ""}`}
       style={{ width: size, height: size }}
     >
       {banner && resolvedResting && <div className="avatar-rest-banner">{"휴식 중"}</div>}
@@ -303,11 +317,15 @@ export default function AvatarRenderer({
         <rect x={4 * CELL} y={y(31)} width={16 * CELL} height={CELL} fill="rgba(0,0,0,0.35)" />
 
         {breatheY === null ? (
-          art.runs.map(cell)
+          <>
+            {art.runs.map(cell)}
+            {buddyArt}
+            {lids}
+          </>
         ) : (
           <>
             {art.runs.filter((run) => run.y >= breatheY).map(cell)}
-            <g className={resolvedResting ? "pxa-breathe pxa-breathe-slow" : "pxa-breathe"}>{art.runs.filter((run) => run.y < breatheY).map(cell)}</g>
+            <g className={resolvedResting ? "pxa-breathe pxa-breathe-slow" : "pxa-breathe"}>{art.runs.filter((run) => run.y < breatheY).map(cell)}{buddyArt}{lids}</g>
           </>
         )}
 

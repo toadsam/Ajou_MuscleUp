@@ -242,6 +242,37 @@
   90% { transform: translateY(0); }
 }
 
+/* 치비 눈 깜빡임(2026-12-31): 눈꺼풀(살색 칸)이 4초에 한 번 0.15초쯤 눈을 덮는다 */
+.pxa-blink {
+  opacity: 0;
+  animation: pxa-blink 4s steps(1, end) infinite;
+}
+
+@keyframes pxa-blink {
+  0% { opacity: 0; }
+  96% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* 머리 위 근근이가 있으면 "휴식 중" · "경고" 띠를 그 위로 올린다(근근이를 가리지 않게) */
+.avatar-has-buddy .avatar-rest-banner,
+.avatar-has-buddy .avatar-risk-banner {
+  top: -40px;
+}
+
+/* 머리 위 근근이가 기쁠 때 폴짝(2026-12-31): 두 칸(12) 떴다가 내려온다 */
+.pxa-buddy-hop {
+  animation: pxa-buddy-hop 1.2s steps(1, end) infinite;
+}
+
+@keyframes pxa-buddy-hop {
+  0% { transform: translateY(0); }
+  55% { transform: translateY(-6px); }
+  65% { transform: translateY(-12px); }
+  80% { transform: translateY(-6px); }
+  90% { transform: translateY(0); }
+}
+
 /* 몸이 커지는 순간(BodyStageUp): 예전 몸이 떨리고 → 새 몸이 아래에서 튀어나온다 */
 .pxa-grow-old {
   animation: pxa-grow-old 0.7s steps(1, end) both;
