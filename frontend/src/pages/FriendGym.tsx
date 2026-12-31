@@ -6,7 +6,7 @@ import { DEFAULT_LAYOUT, type DecorLayout, type SceneId } from "../components/gy
 import { SCENES } from "../components/gymMap/scenes";
 import ReportDialog from "../components/ReportDialog";
 import { MAP_H, MAP_W, createGymMap, toneForMbti, type GymMapController } from "../components/gymMap/engine";
-import { spriteShapeOf } from "../components/avatar/spriteShape";
+import { spriteOf } from "../components/avatar/spriteShape";
 import { api } from "../lib/api";
 import { errorStatus, friendlyError } from "../lib/httpError";
 import { GUESTBOOK_MAX, deleteGuestbook, fetchFriendGym, writeGuestbook, type FriendGym as FriendGymView } from "../lib/gymVisit";
@@ -65,11 +65,10 @@ export default function FriendGym() {
       alive = false;
     };
   }, []);
-  const myTone = useMemo(() => {
-    const base = toneForMbti(myMbti);
-    return me?.tank ? { ...base, tank: me.tank } : base;
-  }, [me, myMbti]);
-  const myShape = useMemo(() => (me ? spriteShapeOf({ ...me, pumped: (me.pumpedUntil ?? 0) > Date.now() }, myTone.tank) : null), [me, myTone]);
+  // 내 작은 캐릭터 — 카드 그림과 같은 겉모습 계산(look.ts)
+  const mySprite = useMemo(() => (me ? spriteOf({ ...me, mbti: myMbti, pumped: (me.pumpedUntil ?? 0) > Date.now() }) : null), [me, myMbti]);
+  const myTone = useMemo(() => mySprite?.tone ?? toneForMbti(myMbti), [mySprite, myMbti]);
+  const myShape = mySprite?.shape ?? null;
   // 지도는 한 번 만들고 모습은 나중에 넣는다(만들 때는 그때까지 온 값)
   const lookRef = useRef({ tone: myTone, shape: myShape });
   lookRef.current = { tone: myTone, shape: myShape };

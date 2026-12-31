@@ -91,6 +91,31 @@ export const tierStepOf = (tier?: string | null) => TIER_STEP[(tier ?? "").toUpp
 /** 머리띠 색: 민소매가 빨강이면 파랑, 아니면 빨강 */
 export const headbandFor = (tank: string) => (tank.toUpperCase() === "#D9302A" ? "#2F6FD0" : "#D9302A");
 
+/** 티어 장비 — 색이 있으면 그리고 null 이면 없다. 큰 그림 · 작은 그림이 같이 쓴다 */
+export type Gear = {
+  /** 손목 붕대 */
+  wraps: string | null;
+  /** 벨트(끈 · 버클) */
+  belt: { strap: string; buckle: string } | null;
+  /** 무릎 보호대 */
+  knee: string | null;
+  /** 머리띠 */
+  band: string | null;
+  /** 신발(티어 7 은 금색) */
+  shoes: string;
+};
+/** 티어 0~7 에 장비가 하나씩: 1 손목 붕대 · 2 벨트 · 3 무릎 보호대 · 4 머리띠 · 5 금 버클 · 6 금 벨트 · 7 금 신발 */
+export function gearOf(tierStep: number, tank: string): Gear {
+  const t = Math.max(0, Math.min(7, Math.round(tierStep)));
+  return {
+    wraps: t >= 1 ? "#EEECE6" : null,
+    belt: t >= 2 ? { strap: t >= 6 ? "#F0BE2E" : "#6B4A2E", buckle: t >= 5 ? (t >= 6 ? "#B5850E" : "#F0BE2E") : "#B8BBC0" } : null,
+    knee: t >= 3 ? "#3A3D43" : null,
+    band: t >= 4 ? headbandFor(tank) : null,
+    shoes: t >= 7 ? "#F0BE2E" : SHOE,
+  };
+}
+
 /** 치비 정면 그림으로 그리는 운동 동작(나머지는 옆모습 — pixelPoses · buildSideArt) */
 export const CHIBI_FRONT_KINDS: ReadonlySet<ActionKind> = new Set<ActionKind>(["squat", "deadlift", "press", "curl", "raise", "fly", "pullup", "legraise", "flex"]);
 
@@ -169,7 +194,7 @@ const PINK = "#F4A3A3";
 const WHITE = "#FFFFFF";
 const SWEAT = "#9EC1E8";
 const STAR = "#F0BE2E";
-const SHORTS = "#2B3A67";
+export const SHORTS = "#2B3A67";
 const SHOE = "#EEECE6";
 const MOUTH = "#C8484F";
 const IRIS = "#4A4F5C";
@@ -212,7 +237,7 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
   const xs = 12 - shoulderHW; // 왼쪽 어깨 끝 열
   const tankStyle = tankStyleOf(s, spec.female);
   const delt = s >= 2 ? armT + 1 : armT; // 어깨(삼각근) 폭
-  const tier = spec.tierStep ?? 0;
+  const gear = gearOf(spec.tierStep ?? 0, tank);
   let wrist: { x0: number; x1: number; y: number } | null = null; // 손목(보호대 자리)
 
   // ---- 운동 동작 ----
@@ -227,7 +252,7 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
   const armMode: ArmMode = kind ? armModeOf(kind, f, equip) : spec.pose === "flex" ? "flex" : "stand";
   const hl = 12 - v.headHW - 1; // 머리카락까지 머리 왼쪽 끝 열
   const fw = Math.max(2, armT); // 주먹 폭
-  const shoeColor = tier >= 7 ? "#F0BE2E" : SHOE;
+  const shoeColor = gear.shoes;
   // 동작 팔의 주먹 · 팔꿈치(절대 좌표 — 몸이 내려가도 바에 붙은 손은 그대로)
   const geo = ((): { fist: Box; elbow: { x: number; y: number } | null } | null => {
     if (armMode === "rack") {
@@ -418,21 +443,21 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
       g.mirrorSet(ax0 - b, torsoTop + 3 + d, null);
       g.mirrorSet(ax0 - b, torsoTop + 3 + b + d, null);
       fist = { x0: ax0, x1: ax0 + fw - 1, y0: torsoTop + d, y1: torsoTop + 1 + d };
-      if (tier >= 1) g.mirrorRect(fist.x0, fist.x1, fist.y1 + 1, fist.y1 + 1, "#EEECE6");
+      if (gear.wraps) g.mirrorRect(fist.x0, fist.x1, fist.y1 + 1, fist.y1 + 1, gear.wraps);
     } else if (armMode === "wide" && fist) {
       const th = Math.min(armT, 3);
       g.mirrorRect(fist.x1 + 1, xs + 1, fist.y0, fist.y0 + th - 1, skin);
       if (th >= 2) g.mirrorRect(fist.x1 + 1, xs, fist.y0 + th - 1, fist.y0 + th - 1, skinShade);
       if (bic > 0) g.mirrorRect(xs - 3, xs - 2, fist.y0 - 1, fist.y0 - 1, skin); // 어깨 쪽 알통 윗선
-      if (tier >= 1) g.mirrorRect(fist.x1 + 1, fist.x1 + 1, fist.y0, fist.y1, "#EEECE6");
+      if (gear.wraps) g.mirrorRect(fist.x1 + 1, fist.x1 + 1, fist.y0, fist.y1, gear.wraps);
     } else if (armMode === "front" && fist) {
       limb(S, { x: fist.x0 - armT + 1, y: fist.y0 }, armT);
-      if (tier >= 1) g.mirrorRect(fist.x0 - 1, fist.x0 - 1, fist.y0, fist.y1, "#EEECE6");
+      if (gear.wraps) g.mirrorRect(fist.x0 - 1, fist.x0 - 1, fist.y0, fist.y1, gear.wraps);
     } else if (geo?.elbow && fist) {
       // 위팔(어깨 → 팔꿈치) · 팔뚝(팔꿈치 → 주먹)
       limb(S, geo.elbow, armT);
       limb(geo.elbow, { x: fist.x0, y: fist.y1 + 1 }, Math.min(armT, fw));
-      if (tier >= 1) g.mirrorRect(fist.x0, fist.x1, fist.y1 + 1, fist.y1 + 1, "#EEECE6");
+      if (gear.wraps) g.mirrorRect(fist.x0, fist.x1, fist.y1 + 1, fist.y1 + 1, gear.wraps);
     }
     if (fist && armMode !== "curl") {
       g.mirrorRect(fist.x0, fist.x1, fist.y0, fist.y1, skin);
@@ -474,17 +499,17 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
 
   // ---- 티어 장비 · 휴식 수건 · 진화 마크(몸) ----
   const WRAPS = "#EEECE6";
-  if (tier >= 1 && wrist) {
+  if (gear.wraps && wrist) {
     const w = wrist as { x0: number; x1: number; y: number };
-    g.mirrorRect(w.x0, w.x1, w.y, w.y, WRAPS);
+    g.mirrorRect(w.x0, w.x1, w.y, w.y, gear.wraps);
   }
-  if (tier >= 2) {
+  if (gear.belt) {
     const beltY = torsoTop + torsoRows - 1;
-    g.band(waistHW, beltY, beltY, tier >= 6 ? "#F0BE2E" : "#6B4A2E");
-    g.rect(11, 12, beltY, beltY, tier >= 5 ? (tier >= 6 ? "#B5850E" : "#F0BE2E") : "#B8BBC0");
+    g.band(waistHW, beltY, beltY, gear.belt.strap);
+    g.rect(11, 12, beltY, beltY, gear.belt.buckle);
   }
-  if (tier >= 3 && !bentLegs && !raisedLegs) g.mirrorRect(legX0, 10, legTop + (v.legs >= 3 ? 1 : 0), legTop + (v.legs >= 3 ? 1 : 0), "#3A3D43"); // 무릎 보호대
-  if (tier >= 7 && !bentLegs && !raisedLegs) {
+  if (gear.knee && !bentLegs && !raisedLegs) g.mirrorRect(legX0, 10, legTop + (v.legs >= 3 ? 1 : 0), legTop + (v.legs >= 3 ? 1 : 0), gear.knee); // 무릎 보호대
+  if (gear.shoes !== SHOE && !bentLegs && !raisedLegs) {
     g.oy = kind === "pullup" ? drop : 0;
     g.mirrorRect(legX0 - 1, 10, shoeTop, bottom - 1, "#F0BE2E"); // 금 신발
     if (s === 0) g.mirrorRect(legX0 - 2, legX0 - 1, shoeTop, bottom - 1, "#F0BE2E");
@@ -561,10 +586,7 @@ export function buildChibi(spec: ChibiSpec): PixelAvatarArt {
     }
   }
 
-  if (tier >= 4) {
-    const band = headbandFor(tank);
-    g.rect(hx0 - 1, hx1 + 1, fringe - 1, fringe - 1, band);
-  }
+  if (gear.band) g.rect(hx0 - 1, hx1 + 1, fringe - 1, fringe - 1, gear.band);
 
   // ---- 얼굴 ----
   const ex = spec.expression;
