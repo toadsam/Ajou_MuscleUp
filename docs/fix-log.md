@@ -8,6 +8,33 @@
 
 ---
 
+## 2026-12-31 · 예전 방식의 실행기 · MySQL 용 파일 · 겹친 설정 치우기 (#85 6단계, 마지막)
+
+**불편** 세 환경이 모두 새 방식(Flyway 먼저 + `validate`)이 됐는데 예전 방식의 부품이 꺼진 채 남아 있었다. 켜질 때마다 "데이터 이전이 꺼져 있습니다" 경고가 찍혔고, 같은 설정이 세 파일에 따로 적혀 있었다.
+
+**원인** 옮기는 동안에는 운영이 예전 방식으로 돌아야 해서 지우지 않고 스위치로 꺼 두기만 했다.
+
+**고친 방법**
+- 지움: `config/DataMigrationRunner.java`(Hibernate 다음에 Flyway 를 돌리던 실행기), `db/migration/mysql/`(MySQL 용 이전 파일 5개 + `.gitkeep`).
+- `application.properties`(공통): `spring.flyway.enabled=false` · `app.data-migrations.enabled` 를 지우고 `ddl-auto=validate` · `spring.flyway.enabled=true` · `locations` · `baseline-on-migrate=true` · `baseline-version=0` 을 넣었다.
+- `application-prod.properties` · `application-local.example.properties`(· 내 PC 의 `application-local.properties`): 공통으로 올라간 줄을 뺐다.
+- `application-test.properties`: 예전 실행기 스위치만 뺐다. Flyway 줄은 남겼다 — 테스트는 `src/test/resources/application.properties` 가 공통 파일을 가려서 읽지 않는다.
+- `build.gradle`: `mysql-connector-j` · `flyway-mysql` 을 뺐다.
+- `BackendApplication` 주석, `db/migration/README.md` · `README.md` · `CLAUDE.md` 의 예전 방식 설명 정리.
+- 남긴 것: `common/` 의 `V1` · `V3`, `postgresql/` 의 `V0`~`V7`(운영 기록에 있는 파일).
+
+**확인한 방법**
+- 지우기 전에 저장소 전체에서 `DataMigrationRunner` · `data-migrations` · `mysql` 을 쓰는 곳을 찾았다(코드 · 테스트에 남은 것 없음).
+- 백엔드 전체 테스트 150개 통과.
+- 로컬 서버를 다시 띄움 → `Schema "public" is up to date`, `/ping` · `/api/gyms` 200.
+- 운영과 같은 DB 에 `prod` 프로필로 띄움: 임시 PostgreSQL 18 에 운영 구조를 올리고, 이번에는 백업에서 꺼낸 **실제 운영 Flyway 기록**을 넣었다 → `Successfully validated 9 migrations` · `Current version: 7` · `No migration necessary` · `Started BackendApplication`. 기록은 그대로.
+
+**아직 못 한 것**
+- 실제 운영 배포 뒤 확인(Railway 로그의 `Started BackendApplication`, 로그인 · 출석).
+- 이 PC 의 Windows 환경변수(`SPRING_PROFILES_ACTIVE=mysql`, `SPRING_DATASOURCE_USERNAME` · `PASSWORD`)는 그대로다. launch.json 이 덮어쓰고 있어 동작에는 문제없다. 지울지는 사용자가 정한다.
+
+---
+
 ## 2026-12-31 · 관리자 출석 · 문의 목록이 검색어 없이 열면 500 이었다 (#120)
 
 **불편** 운영 로그에 `GET /api/admin/attendance/logs` 가 `function lower(bytea) does not exist` 로 실패한 기록이 있었다. 관리자 화면을 처음 열 때(검색어 없음)가 그 경우다.

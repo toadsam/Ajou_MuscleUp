@@ -50,7 +50,7 @@ flowchart LR
   User[브라우저] --> FE[React 19 + Vite PWA]
   FE -->|REST, 쿠키/Bearer| BE[Spring Boot 3.5]
   FE -->|Socket.IO| RT[Node Realtime]
-  BE --> DB[(PostgreSQL / 로컬 MySQL)]
+  BE --> DB[(PostgreSQL)]
   BE --> S3[(로컬 업로드 / S3)]
   BE --> Mail[SMTP]
   BE --> Google[Google OAuth]
@@ -164,10 +164,6 @@ p95가 60ms를 넘는 지점이 100명에서 200명 밖으로 밀렸습니다. �
 spring.datasource.url=jdbc:postgresql://localhost:5432/muscleup
 spring.datasource.username=muscleup
 spring.datasource.password=muscleup
-spring.jpa.hibernate.ddl-auto=validate
-spring.flyway.enabled=true
-spring.flyway.locations=classpath:db/migration/common,classpath:db/migration/postgresql
-app.data-migrations.enabled=false
 jwt.secret=충분히_긴_랜덤_문자열
 cors.allowed-origins=http://localhost:5173
 app.frontend-base-url=http://localhost:5173

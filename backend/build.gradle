@@ -43,11 +43,9 @@ dependencies {
     annotationProcessor 'org.projectlombok:lombok'
 
     // DB: ??�??�나 ?�택(?�는 ?�로?�로 분리)
-    runtimeOnly 'com.mysql:mysql-connector-j'
     runtimeOnly 'org.postgresql:postgresql'
-    // DB data migrations (run after Hibernate schema update; see DataMigrationRunner)
+    // DB migrations: Flyway runs before Hibernate (ddl-auto=validate). SQL files: src/main/resources/db/migration
     implementation 'org.flywaydb:flyway-core'
-    runtimeOnly 'org.flywaydb:flyway-mysql'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     // runtimeOnly 'com.h2database:h2'         // 로컬 빠른 ?�스?�용
 
