@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { displayEmail } from "../lib/displayEmail";
 import { friendlyError, httpError } from "../lib/httpError";
 import { toast } from "../lib/toast";
 import {
@@ -402,12 +401,10 @@ export default function GymPage() {
                     {requests
                       .filter((r) => r.status === "PENDING")
                       .map((r) => {
-                        const email = displayEmail(r.email);
                         return (
                           <li key={r.id} className="dg-well flex flex-wrap items-center gap-2 p-3">
                             <div className="min-w-0 flex-1">
                               <p className="truncate font-bold">{r.nickname}</p>
-                              {email && <p className="truncate text-xs text-steel-400">{email}</p>}
                             </div>
                             <button type="button" className="dg-btn dg-btn-primary min-h-[40px] px-3 text-sm" disabled={busy} onClick={() => void decide(r, "approve")}>
                               승인

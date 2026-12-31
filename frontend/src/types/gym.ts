@@ -42,7 +42,6 @@ export interface GymJoinRequest {
   id: number;
   userId: number;
   nickname: string;
-  email: string | null;
   status: string;
   requestedAt: string;
 }

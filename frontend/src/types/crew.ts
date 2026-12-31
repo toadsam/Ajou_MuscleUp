@@ -123,7 +123,6 @@ export interface CrewJoinRequest {
   id: number;
   userId: number;
   nickname: string;
-  email: string;
   status: "PENDING" | "APPROVED" | "REJECTED";
   requestedAt: string;
 }
