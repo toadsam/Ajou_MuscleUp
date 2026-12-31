@@ -11,11 +11,12 @@
 - `postgresql/V0__baseline_schema.sql` 은 표 64개를 만드는 기준선이다. 빈 DB(테스트 · 새 로컬)에서만 실행된다.
 - 이미 쓰던 DB(운영)는 기록(`flyway_schema_history`)에 "버전 0 까지 됨"이 있어 건너뛴다. 운영 구조가 `V0`~`V7` 결과와 같은 것은 2026-12-31 에 비교했다(docs/fix-log.md).
 - 로컬 DB 는 저장소 맨 위 `docker-compose.yml`. 처음부터 다시 만들려면 `docker compose down -v` 뒤 `docker compose up -d` — 서버를 켜면 `V0` 부터 다시 돈다.
-- `mysql/` 폴더와 `config/DataMigrationRunner`(예전에 Hibernate 다음에 Flyway 를 돌리던 것)는 이제 쓰지 않는다. #85 마지막 단계에서 지운다.
+- 설정은 `application.properties` 한 곳에 있다(테스트만 `application-test.properties` 에 같은 줄이 따로 — 테스트는 공통 파일을 읽지 않는다).
+- 예전에는 Hibernate 가 표를 만들고(`ddl-auto=update`) 그다음에 `DataMigrationRunner` 가 Flyway 를 돌렸다. MySQL 용 `mysql/` 폴더와 함께 2026-12-31 에 지웠다(#85).
 
 ## 규칙
 - 파일 이름: `V{번호}__{설명}.sql`. 번호는 공통 · DB 별 폴더를 통틀어 겹치지 않게 1씩 올린다.
-- 새 파일은 `postgresql/` 에 쓴다(`common/` 에 있는 것은 MySQL 과 같이 쓰던 예전 파일).
+- 새 파일은 `postgresql/` 에 쓴다. `common/` 의 `V1` · `V3` 은 MySQL 과 같이 쓰던 때의 파일이고, 운영 기록에 있어서 옮기거나 지우지 않는다.
 - **한 번 배포한 파일은 고치지 않는다**(체크섬이 바뀌면 서버가 안 뜬다). 고칠 일이 있으면 새 번호로.
 - 여러 번 돌아도 같은 결과가 나오게(`WHERE ... IS NULL`, `NOT EXISTS`) 쓴다.
 - 운영 배포 전: Railway 에서 DB 스냅샷.
