@@ -187,10 +187,10 @@ public class WorkoutSessionService {
             }
             for (int j = 0; j < sets.size(); j++) {
                 SetRequest sr = sets.get(j);
-                double w = sr == null || sr.weightKg() == null ? 0 : Math.round(sr.weightKg() * 4) / 4.0;
+                double w = sr == null || sr.weightKg() == null ? 0 : LiftService.roundToStep(sr.weightKg());
                 int r = sr == null || sr.reps() == null ? 0 : sr.reps();
                 if (w < 0 || w > 500 || (!ex.bodyweight() && w <= 0)) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.label() + " 무게를 확인해 주세요(0.5~500kg).");
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.label() + " 무게를 확인해 주세요(0.25~500kg).");
                 }
                 if (r < 1 || r > 100) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.label() + " 횟수를 확인해 주세요(1~100회).");
