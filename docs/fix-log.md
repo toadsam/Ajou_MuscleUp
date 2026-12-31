@@ -8,6 +8,33 @@
 
 ---
 
+## 2026-12-31 · 운영도 표 모양을 Flyway 가 정하고 Hibernate 는 검사만 (#85 5단계)
+
+**불편** 운영만 Hibernate 가 표를 알아서 고쳤다(`ddl-auto=update`). 칸을 지우거나 이름을 바꿀 수 없고, 무엇이 언제 바뀌었는지 남지 않았다.
+
+**원인** `application-prod.properties` 8행이 `update` 였고, Flyway 는 Hibernate 다음에 `DataMigrationRunner` 가 돌렸다.
+
+**고친 방법** `application-prod.properties` 한 곳.
+- `spring.jpa.hibernate.ddl-auto` `update` → `validate`
+- `spring.flyway.enabled=true`, `spring.flyway.locations`(common · postgresql) — Flyway 가 Hibernate 보다 먼저
+- `spring.flyway.baseline-on-migrate=true`, `baseline-version=0` — 기록 표가 없는 DB 를 만나도 예전 실행기와 똑같이 동작하게(운영에는 기록이 있을 것이라 쓰이지 않을 안전장치)
+- `app.data-migrations.enabled=false` — 예전 실행기는 끔
+- `db/migration/README.md` · `CLAUDE.md`: 세 환경이 같은 방식이라고 고쳐 쓰고, 옮기는 동안의 `IF NOT EXISTS` 규칙을 뺐다.
+
+**확인한 방법** 운영과 같은 DB 를 이 PC 에 만들어 먼저 해 봤다.
+- 임시 PostgreSQL 18 에 운영에서 내보낸 구조를 올리고, 운영이 지금까지 해 온 방식(기준선 0 + `V1`~`V7`)으로 Flyway 기록을 만들었다. 그 뒤 구조가 운영과 그대로인지 다시 비교(차이 0, CHECK 표기만 다름).
+- 그 DB 에 **운영 프로필(`prod`)** 로 서버를 띄움(비밀 값은 가짜로) → `Current version of schema "public": 7` · `Schema "public" is up to date. No migration necessary.` · `Started BackendApplication`. `V0` 은 실행되지 않았고 기록은 `0:BASELINE, 1~7` 그대로, `/ping` · `/api/gyms` 200.
+- 로컬 프로필로도 같은 DB 에 띄워 같은 결과.
+- 운영 Flyway 기록: `0`(기준선, 2026-10-11) · `1`~`7` 모두 성공. 연습 때 가정한 것과 같고, `V1`~`V7` 체크섬 7개가 지금 파일과 모두 같다(배포 뒤 고친 파일 없음).
+- Railway 백엔드 서비스에 `SPRING_JPA_HIBERNATE_DDL_AUTO` · `SPRING_FLYWAY_*` · `DATA_MIGRATIONS_ENABLED` 환경변수가 없는 것을 사용자가 확인(있으면 설정 파일을 이긴다).
+- 배포 전 백업: Railway 요금제로는 새 백업을 만들 수 없어 사용자가 `pg_dump --format=custom` 으로 받아 저장소 밖에 뒀다(표 65개 데이터, `pg_restore --list` 로 읽히는 것 확인).
+
+**아직 못 한 것**
+- 실제 운영 배포 뒤 확인(로그의 Flyway 줄, 로그인 · 출석).
+- `DataMigrationRunner` · `mysql/` 폴더 지우기는 6단계.
+
+---
+
 ## 2026-12-31 · 지도의 작은 내 캐릭터가 카드 그림과 달랐다 — 겉모습 계산을 한 곳(look.ts)으로 (#117)
 
 **불편**
