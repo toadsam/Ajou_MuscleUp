@@ -8,6 +8,29 @@
 
 ---
 
+## 2026-12-31 · 관리자 출석 · 문의 목록이 검색어 없이 열면 500 이었다 (#120)
+
+**불편** 운영 로그에 `GET /api/admin/attendance/logs` 가 `function lower(bytea) does not exist` 로 실패한 기록이 있었다. 관리자 화면을 처음 열 때(검색어 없음)가 그 경우다.
+
+**원인** 두 쿼리가 `:query is null or lower(u.email) like lower(concat('%', :query, '%'))` 모양이었다. 검색어가 null 이면 PostgreSQL 이 매개변수 타입을 알 수 없어 `bytea` 로 보고, `lower(bytea)` 가 없어 실패한다. MySQL 은 통과해서 로컬(예전 MySQL)에서는 드러나지 않았다. 2026-03-31 관리자 페이지 개편 때부터 있던 것이고 #85 배포와는 관계없다. 공동구매 검색(`ProteinRepository`)은 같은 문제를 이미 고쳤는데 이 두 곳이 빠져 있었다.
+- 같은 쿼리를 검색어를 넣어 먼저 한 번 부르면 그 뒤로는 null 도 통과한다(실행 순서에 따라 될 때도 있었다). 테스트에서 직접 확인했다.
+
+**고친 방법** 공동구매와 같은 방식. 검색어가 없으면 null 대신 `""` 를 넘기고 조건을 `:query = ''` 로.
+- `AttendanceLogRepository.searchForAdmin` · `InquiryRepository.searchForAdmin`: `:query is null` → `:query = ''`
+- `AttendanceServiceImpl.listLogsForAdmin`: 빈 검색어를 `null` → `""`
+- `AdminController.listSupportInquiries`: 같은 처리
+- `AdminSearchTest`(새 파일, 5개): 두 API 를 검색어 없이 · 공백만 · 검색어 넣어 부른다. 검색어 없는 호출을 먼저 돌리도록 순서를 고정했다.
+
+**확인한 방법**
+- 고치기 전: 임시 테스트로 쿼리를 직접 불러 출석 · 문의 모두 검색어 null 이면 실패, 검색어가 있으면 성공(PostgreSQL 18).
+- 새 테스트를 고치기 전 코드로 실행 → 5개 중 3개 실패. 고친 뒤 → 5개 통과.
+- 백엔드 전체 테스트 150개 통과.
+
+**아직 못 한 것**
+- 관리자 화면을 직접 열어 보지는 못했다(관리자 로그인 필요). 운영 배포 뒤 관리자 출석 · 문의 화면이 열리는지 사용자가 확인.
+
+---
+
 ## 2026-12-31 · 운영도 표 모양을 Flyway 가 정하고 Hibernate 는 검사만 (#85 5단계)
 
 **불편** 운영만 Hibernate 가 표를 알아서 고쳤다(`ddl-auto=update`). 칸을 지우거나 이름을 바꿀 수 없고, 무엇이 언제 바뀌었는지 남지 않았다.
