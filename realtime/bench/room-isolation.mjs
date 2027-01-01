@@ -34,8 +34,13 @@ const check = (name, ok) => { results.push({ name, ok }); console.log(`${ok ? "O
 
 const connect = (uid, nick, room, rname) => new Promise((resolve, reject) => {
   const s = io(URL, { transports: ["websocket"], auth: { ticket: ticket(uid, nick, room, rname) }, forceNew: true });
-  const state = { s, players: [], chats: [], emotes: [], welcome: null };
-  s.on("lounge:players", (p) => { state.players = p.players.map((x) => x.nickname); });
+  const state = { s, players: [], chats: [], emotes: [], welcome: null, fullLists: 0 };
+  // 전체 목록은 들어올 때 한 번, 그 뒤로는 한 사람분씩 온다(#86). 화면(Lounge.tsx)과 같은 방법으로 명단을 맞춘다
+  let list = [];
+  const sync = () => { state.players = list.map((x) => x.nickname); };
+  s.on("lounge:players", (p) => { list = p.players; state.fullLists += 1; sync(); });
+  s.on("lounge:joined", (p) => { list = [...list.filter((x) => x.socketId !== p.player.socketId), p.player]; sync(); });
+  s.on("lounge:left", (p) => { list = list.filter((x) => x.socketId !== p.socketId); sync(); });
   s.on("chat:message", (m) => state.chats.push(m.message));
   s.on("social:emote", (m) => state.emotes.push(m.nickname));
   s.on("lounge:welcome", (w) => { state.welcome = w; });
@@ -68,6 +73,8 @@ check("인원 수: 전체 4 · 광장 2 · 모임 2", (await status("")) === 4 &
 gymC.s.disconnect();
 await wait(300);
 check("나가면 같은 방 명단만 바뀜", JSON.stringify(gymB.players) === JSON.stringify(["모임B"]) && square.players.length === 2);
+
+check("전체 목록은 들어올 때 한 번만 받는다", [square, gymB, gymC, forged].every((st) => st.fullLists === 1));
 
 for (const st of [square, gymB, forged]) st.s.disconnect();
 const failed = results.filter((r) => !r.ok).length;
