@@ -11,7 +11,7 @@ import { friendlyError, httpError } from "../lib/httpError";
 
 // 라운지 "득근 광장"(2026-10-16): 위에서 내려다보는 광장에서 바닥을 누르면 걸어간다(홈 지도와 같은 조작).
 // 예전의 옆 보기 점프 라운지(중력 · 사다리 · 방향키 · 가로 화면 · 보이스 · 스티커 · 따라가기)는 사용자 요청으로 바꿨다.
-// 실시간 서버(realtime/)와 주고받는 것: 입장권(auth) → lounge:join → lounge:welcome · lounge:players(입장 · 퇴장) ·
+// 실시간 서버(realtime/)와 주고받는 것: 입장권(auth) → lounge:join → lounge:welcome · lounge:players(전체 목록) · lounge:joined · lounge:left(한 사람분) ·
 // lounge:moves(100ms 묶음) · chat:message · social:emote. 내 이동은 player:move, 말은 chat:send, 이모트는 social:emote.
 // 방은 입장권의 room 으로만 정해진다(광장 square · 모임 gym:{slug}, 백엔드가 멤버 확인).
 
@@ -155,6 +155,17 @@ export default function Lounge() {
     });
     // 전체 목록은 입장 · 퇴장 때만, 위치는 움직인 사람만 100ms 마다 묶어서 온다
     socket.on("lounge:players", (payload: { players?: ServerPlayer[] }) => setPlayers(payload?.players ?? []));
+    // 한 사람분만 오는 입장 · 퇴장 소식(#86). 서버가 전체 목록 대신 이걸 보내기 전에 받는 쪽부터 넣어 둔다
+    socket.on("lounge:joined", (payload: { player?: ServerPlayer }) => {
+      const p = payload?.player;
+      if (!p?.socketId) return;
+      setPlayers((list) => [...list.filter((x) => x.socketId !== p.socketId), p]);
+    });
+    socket.on("lounge:left", (payload: { socketId?: string }) => {
+      const id = payload?.socketId;
+      if (!id) return;
+      setPlayers((list) => list.filter((x) => x.socketId !== id));
+    });
     socket.on("lounge:moves", (payload: { moves?: { socketId: string; x: number; y: number }[] }) => {
       const moves = payload?.moves;
       if (!Array.isArray(moves) || !moves.length) return;
