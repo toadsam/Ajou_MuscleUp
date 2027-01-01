@@ -23,7 +23,6 @@ import java.security.SecureRandom;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -63,14 +62,14 @@ public class GymService {
         User me = findUser(email);
         String q = query == null ? null : query.trim().toLowerCase(Locale.ROOT);
         Map<Long, Long> counts = memberCounts();
-        Set<Long> mine = me == null ? Set.of() : new HashSet<>(memberRepository.findCrewIdsByUserId(me.getId()));
+        Map<Long, WorkoutCrewMemberRole> myRoles = myRoles(me);
         return gymRepository.findAllWithOwner().stream()
                 .filter(g -> g.statusOrDefault() == GymStatus.ACTIVE && g.visibilityOrDefault() == GymVisibility.PUBLIC)
                 .filter(g -> type == null || g.typeOrDefault() == type)
                 .filter(g -> school == null || school.isBlank() || school.equalsIgnoreCase(g.getSchoolDomain()))
                 .filter(g -> q == null || q.isEmpty() || g.getName().toLowerCase(Locale.ROOT).contains(q))
                 .sorted(Comparator.comparing((WorkoutCrew g) -> counts.getOrDefault(g.getId(), 0L)).reversed())
-                .map(g -> toSummary(g, me, counts.getOrDefault(g.getId(), 0L), mine.contains(g.getId())))
+                .map(g -> toSummary(g, roleFrom(g, me, myRoles), counts.getOrDefault(g.getId(), 0L), myRoles.containsKey(g.getId())))
                 .toList();
     }
 
@@ -79,10 +78,14 @@ public class GymService {
     public List<GymSummaryResponse> mine(String email) {
         User me = requireUser(email);
         Map<Long, Long> counts = memberCounts();
-        return memberRepository.findAllByUser(me).stream()
+        // 멤버 줄에 역할이 들어 있다 — 짐마다 다시 묻지 않는다
+        List<WorkoutCrewMember> memberships = memberRepository.findAllByUser(me);
+        Map<Long, WorkoutCrewMemberRole> myRoles = new HashMap<>();
+        for (WorkoutCrewMember m : memberships) myRoles.put(m.getCrew().getId(), m.getRole());
+        return memberships.stream()
                 .map(WorkoutCrewMember::getCrew)
                 .sorted(Comparator.comparing(WorkoutCrew::getId))
-                .map(g -> toSummary(g, me, counts.getOrDefault(g.getId(), 0L), true))
+                .map(g -> toSummary(g, roleFrom(g, me, myRoles), counts.getOrDefault(g.getId(), 0L), true))
                 .toList();
     }
 
@@ -188,8 +191,9 @@ public class GymService {
     public List<GymSummaryResponse> listByStatus(String email, GymStatus status) {
         User me = requireUser(email);
         Map<Long, Long> counts = memberCounts();
+        Map<Long, WorkoutCrewMemberRole> myRoles = myRoles(me);
         return gymRepository.findAllByStatusOrderByCreatedAtAsc(status).stream()
-                .map(g -> toSummary(g, me, counts.getOrDefault(g.getId(), 0L), false))
+                .map(g -> toSummary(g, roleFrom(g, me, myRoles), counts.getOrDefault(g.getId(), 0L), false))
                 .toList();
     }
 
@@ -221,8 +225,14 @@ public class GymService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "모임을 찾을 수 없어요."));
     }
 
+    /** 짐 하나를 돌려줄 때: 역할을 그 자리에서 알아낸다(조회 한 번) */
     private GymSummaryResponse toSummary(WorkoutCrew g, User me, long memberCount, boolean joined) {
         WorkoutCrewMemberRole myRole = me == null ? null : permissions.roleOf(g, me).orElse(null);
+        return toSummary(g, myRole, memberCount, joined);
+    }
+
+    /** 목록에서: 역할은 미리 한 번에 읽어 둔 것을 받는다 — 짐마다 묻지 않는다(#125) */
+    private GymSummaryResponse toSummary(WorkoutCrew g, WorkoutCrewMemberRole myRole, long memberCount, boolean joined) {
         return GymSummaryResponse.builder()
                 .id(g.getId())
                 .slug(g.getSlug())
@@ -243,6 +253,23 @@ public class GymService {
                 .myRole(myRole)
                 .inviteCode(joined ? g.getInviteCode() : null)
                 .build();
+    }
+
+    /** 내가 들어간 짐 번호 → 거기서의 역할. 조회 한 번 */
+    private Map<Long, WorkoutCrewMemberRole> myRoles(User me) {
+        Map<Long, WorkoutCrewMemberRole> roles = new HashMap<>();
+        if (me == null) return roles;
+        for (Object[] row : memberRepository.findCrewIdAndRoleByUserId(me.getId())) {
+            roles.put((Long) row[0], (WorkoutCrewMemberRole) row[1]);
+        }
+        return roles;
+    }
+
+    /** GymPermissionService.roleOf 와 같은 규칙(주인이면 OWNER)인데, 멤버 표를 다시 읽지 않고 받은 표에서 찾는다 */
+    private WorkoutCrewMemberRole roleFrom(WorkoutCrew g, User me, Map<Long, WorkoutCrewMemberRole> myRoles) {
+        if (me == null) return null;
+        if (g.getOwner() != null && Objects.equals(g.getOwner().getId(), me.getId())) return WorkoutCrewMemberRole.OWNER;
+        return myRoles.get(g.getId());
     }
 
     private Map<Long, Long> memberCounts() {
