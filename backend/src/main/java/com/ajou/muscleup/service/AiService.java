@@ -1,5 +1,7 @@
 package com.ajou.muscleup.service;
 
+import com.ajou.muscleup.dto.ai.InbodyExtraction;
+import com.ajou.muscleup.dto.ai.InbodyReadConfidence;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -32,7 +34,12 @@ import java.util.regex.Pattern;
 public class AiService {
     private static final Logger log = LoggerFactory.getLogger(AiService.class);
     private static final Pattern NUMBER_PATTERN = Pattern.compile("-?\\d+(?:[.,]\\d+)?");
-    private static final List<String> CORE_METRIC_KEYS = List.of(
+    /** 인바디 결과지에서 읽는 숫자 9개. 응답은 항상 이 9칸을 다 채운다(못 읽으면 빈 글자). */
+    public static final List<String> INBODY_METRIC_KEYS = List.of(
+            "height_cm", "weight_kg", "skeletal_muscle_kg", "body_fat_kg",
+            "body_fat_percent", "bmi", "bmr_kcal", "visceral_fat_level", "inbody_score"
+    );
+    public static final List<String> CORE_METRIC_KEYS = List.of(
             "weight_kg", "skeletal_muscle_kg", "body_fat_percent", "visceral_fat_level"
     );
     private static final List<String> STRUCTURED_REPORT_KEYS = List.of(
@@ -133,6 +140,101 @@ public class AiService {
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "인바디 분석 중 오류가 났어요. 잠시 후 다시 시도해 주세요.", e);
         }
+    }
+
+    /**
+     * 인바디 결과지 그림에서 숫자 9개만 읽는다. 목표 · 상담 글은 쓰지 않는다(#100).
+     * 못 읽은 칸은 빈 글자, 확신 정도는 NONE. 계산으로 빈 칸을 채우지 않는다 — 사용자가 원본과 대조할 값이라서.
+     */
+    public InbodyExtraction requestInbodyExtraction(byte[] imageBytes, String mediaType) {
+        String key = resolveApiKey();
+        try {
+            ObjectNode root = objectMapper.createObjectNode();
+            root.put("model", visionModel);
+            root.put("temperature", 0.1);
+
+            ArrayNode userContent = objectMapper.createArrayNode();
+            userContent.add(objectMapper.createObjectNode()
+                    .put("type", "text")
+                    .put("text", buildInbodyExtractPrompt()));
+            userContent.add(objectMapper.createObjectNode()
+                    .put("type", "image_url")
+                    .set("image_url", objectMapper.createObjectNode()
+                            .put("url", "data:" + mediaType + ";base64," + Base64.getEncoder().encodeToString(imageBytes))));
+
+            ArrayNode messages = objectMapper.createArrayNode();
+            messages.add(objectMapper.createObjectNode()
+                    .put("role", "system")
+                    .put("content", "You transcribe numbers from InBody body-composition result sheets. "
+                            + "You only copy what is printed. You never estimate, calculate, or give advice. "
+                            + "Return only JSON that matches the schema."));
+            messages.add(objectMapper.createObjectNode()
+                    .put("role", "user")
+                    .set("content", userContent));
+            root.set("messages", messages);
+            root.set("response_format", buildInbodyExtractSchemaFormat());
+
+            JsonNode node = objectMapper.readTree(stripCodeFence(callOpenAi(key, root, visionTimeout)));
+
+            Map<String, String> metrics = new LinkedHashMap<>();
+            for (String metricKey : INBODY_METRIC_KEYS) {
+                metrics.put(metricKey, node.path("metrics").path(metricKey).asText(""));
+            }
+            List<String> warnings = new ArrayList<>();
+            normalizeMetrics(metrics, warnings);
+
+            // 값이 비었으면 AI 가 뭐라고 했든 NONE. 값이 있는데 high 가 아니면 LOW 로 본다.
+            Map<String, InbodyReadConfidence> confidence = new LinkedHashMap<>();
+            for (String metricKey : INBODY_METRIC_KEYS) {
+                if (metrics.get(metricKey).isBlank()) {
+                    confidence.put(metricKey, InbodyReadConfidence.NONE);
+                } else {
+                    boolean high = "high".equalsIgnoreCase(node.path("confidence").path(metricKey).asText(""));
+                    confidence.put(metricKey, high ? InbodyReadConfidence.HIGH : InbodyReadConfidence.LOW);
+                }
+            }
+            return new InbodyExtraction(metrics, confidence, warnings);
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "인바디 사진을 읽는 중 오류가 났어요. 잠시 후 다시 시도해 주세요.", e);
+        }
+    }
+
+    private String buildInbodyExtractPrompt() {
+        return "Copy these 9 values from the InBody result sheet image.\n"
+                + "- height_cm, weight_kg, skeletal_muscle_kg, body_fat_kg, body_fat_percent, bmi, bmr_kcal, visceral_fat_level, inbody_score\n"
+                + "Rules:\n"
+                + "- Digits and decimal point only. No units, no ranges, no text.\n"
+                + "- Copy the measured value, not the standard range or target printed next to it.\n"
+                + "- If a value is not on the sheet, is cut off, or is too blurry to read, return an empty string and confidence \"none\".\n"
+                + "- If you can read it but a digit or the decimal point is uncertain, return your reading and confidence \"low\".\n"
+                + "- Use confidence \"high\" only when every digit is clearly legible.\n"
+                + "- Never estimate. Never calculate one value from others.\n"
+                + "- No advice, no explanation.";
+    }
+
+    private ObjectNode buildInbodyExtractSchemaFormat() {
+        ObjectNode root = objectMapper.createObjectNode();
+        root.put("type", "json_schema");
+        ObjectNode jsonSchema = root.putObject("json_schema");
+        jsonSchema.put("name", "inbody_extract_result");
+        jsonSchema.put("strict", true);
+
+        ObjectNode schema = jsonSchema.putObject("schema");
+        schema.put("type", "object");
+        ObjectNode properties = schema.putObject("properties");
+        properties.set("metrics", buildStringMapSchema(INBODY_METRIC_KEYS));
+
+        ObjectNode confidence = buildStringMapSchema(INBODY_METRIC_KEYS);
+        for (String metricKey : INBODY_METRIC_KEYS) {
+            ((ObjectNode) confidence.path("properties").path(metricKey)).putArray("enum").add("high").add("low").add("none");
+        }
+        properties.set("confidence", confidence);
+
+        schema.putArray("required").add("metrics").add("confidence");
+        schema.put("additionalProperties", false);
+        return root;
     }
 
     public Map<String, Object> requestInbodyConsultationFromMetrics(
@@ -573,15 +675,7 @@ public class AiService {
         List<String> warnings = new ArrayList<>((List<String>) result.getOrDefault("warnings", new ArrayList<String>()));
         int confidence = toInt(result.get("confidence"));
 
-        normalizeMetricNumber(metrics, "height_cm", 120, 230, 1, warnings);
-        normalizeMetricNumber(metrics, "weight_kg", 25, 250, 1, warnings);
-        normalizeMetricNumber(metrics, "skeletal_muscle_kg", 10, 80, 1, warnings);
-        normalizeMetricNumber(metrics, "body_fat_kg", 1, 120, 1, warnings);
-        normalizeMetricNumber(metrics, "body_fat_percent", 3, 65, 1, warnings);
-        normalizeMetricNumber(metrics, "bmi", 10, 60, 1, warnings);
-        normalizeMetricNumber(metrics, "bmr_kcal", 600, 4000, 0, warnings);
-        normalizeMetricNumber(metrics, "visceral_fat_level", 1, 25, 0, warnings);
-        normalizeMetricNumber(metrics, "inbody_score", 20, 110, 0, warnings);
+        normalizeMetrics(metrics, warnings);
 
         applyDerivedMetrics(metrics, warnings);
         normalizeTargetNumbers(targets);
@@ -638,6 +732,19 @@ public class AiService {
         }
 
         return normalized;
+    }
+
+    /** 숫자 9개의 형식을 맞추고, 사람 몸에서 나올 수 없는 범위의 값은 비운다. 읽기와 상담이 같이 쓴다. */
+    private void normalizeMetrics(Map<String, String> metrics, List<String> warnings) {
+        normalizeMetricNumber(metrics, "height_cm", 120, 230, 1, warnings);
+        normalizeMetricNumber(metrics, "weight_kg", 25, 250, 1, warnings);
+        normalizeMetricNumber(metrics, "skeletal_muscle_kg", 10, 80, 1, warnings);
+        normalizeMetricNumber(metrics, "body_fat_kg", 1, 120, 1, warnings);
+        normalizeMetricNumber(metrics, "body_fat_percent", 3, 65, 1, warnings);
+        normalizeMetricNumber(metrics, "bmi", 10, 60, 1, warnings);
+        normalizeMetricNumber(metrics, "bmr_kcal", 600, 4000, 0, warnings);
+        normalizeMetricNumber(metrics, "visceral_fat_level", 1, 25, 0, warnings);
+        normalizeMetricNumber(metrics, "inbody_score", 20, 110, 0, warnings);
     }
 
     private void normalizeMetricNumber(

@@ -5,6 +5,9 @@ import com.ajou.muscleup.entity.AiMessageType;
 import com.ajou.muscleup.service.AiChatHistoryService;
 import com.ajou.muscleup.security.RateLimiter;
 import com.ajou.muscleup.service.AiService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -103,6 +106,41 @@ public class AiController {
         return ResponseEntity.ok(new AiChatResponse(content));
     }
 
+    @Operation(
+            summary = "인바디 결과지에서 숫자만 읽기",
+            description = "사진 · PDF 에서 숫자 9개와 칸마다 확신 정도만 돌려준다. 상담 글은 쓰지 않는다. "
+                    + "읽은 숫자를 사용자가 확인 · 수정한 뒤 `POST /inbody/review-consult` 로 상담을 요청한다. "
+                    + "못 읽은 칸이 있어도 200 이고 그 칸은 빈 글자다. PDF 는 첫 장만 읽는다. "
+                    + "AI 사용 한도를 1회 쓴다(파일 검사에서 거절되면 쓰지 않는다).",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "읽은 숫자(못 읽은 칸은 빈 글자) · 확신 정도 · 빠진 핵심 칸"),
+                    @ApiResponse(responseCode = "400", description = "파일 없음, 10MB 초과, 사진 · PDF 가 아님", content = @Content),
+                    @ApiResponse(responseCode = "429", description = "AI 사용 한도 초과", content = @Content),
+                    @ApiResponse(responseCode = "504", description = "AI 가 시간 안에 답하지 않음", content = @Content)
+            })
+    @PostMapping(value = "/inbody/extract", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<AiInbodyExtractResponse> extractInbody(
+            @AuthenticationPrincipal String email,
+            @RequestPart("file") MultipartFile file
+    ) {
+        String userEmail = requireEmail(email);
+        String sourceType = requireInbodyFile(file);
+        checkAiQuota(userEmail);
+
+        ProcessedInbodyFile processed = preprocess(file, sourceType);
+        InbodyExtraction read = aiService.requestInbodyExtraction(processed.imageBytes(), processed.mediaType());
+
+        List<String> missingCore = AiService.CORE_METRIC_KEYS.stream()
+                .filter(key -> read.metrics().getOrDefault(key, "").isBlank())
+                .toList();
+        List<String> warnings = new ArrayList<>(read.warnings());
+        if (processed.pageCount() > 1) {
+            warnings.add("PDF 가 여러 장이라 첫 장만 읽었어요.");
+        }
+        return ResponseEntity.ok(new AiInbodyExtractResponse(
+                read.metrics(), read.confidence(), missingCore, sourceType, warnings));
+    }
+
     @PostMapping(value = "/inbody/consult", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<AiInbodyConsultResponse> consultInbody(
             @AuthenticationPrincipal String email,
@@ -119,15 +157,10 @@ public class AiController {
                 || goalIntensity != null && goalIntensity.length() > 30 || gender != null && gender.length() > 20) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "입력이 너무 길어요. 줄여서 다시 보내 주세요.");
         }
+        // 파일 검사가 먼저다 — 빈 파일 · 큰 파일로 거절된 요청이 하루 한도를 쓰지 않게(#100)
+        String sourceType = requireInbodyFile(file);
         checkAiQuota(userEmail);
-        if (file == null || file.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "파일이 필요합니다.");
-        }
-        if (file.getSize() > 10L * 1024L * 1024L) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "파일 크기는 10MB 이하여야 합니다.");
-        }
 
-        String sourceType = detectSourceType(file);
         ProcessedInbodyFile processed = preprocess(file, sourceType);
         Map<String, Object> result = aiService.requestInbodyConsultation(
                 processed.imageBytes(),
@@ -280,6 +313,17 @@ public class AiController {
         return (v == null || v.isBlank()) ? "-" : v;
     }
 
+    /** 인바디 파일 검사: 비었는지 · 10MB 이하인지 · 사진이나 PDF 인지. 통과하면 종류(image · pdf)를 돌려준다. */
+    private String requireInbodyFile(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "파일이 필요합니다.");
+        }
+        if (file.getSize() > 10L * 1024L * 1024L) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "파일 크기는 10MB 이하여야 합니다.");
+        }
+        return detectSourceType(file);
+    }
+
     private String detectSourceType(MultipartFile file) {
         String contentType = file.getContentType();
         String filename = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase();
@@ -299,7 +343,7 @@ public class AiController {
                 if (mediaType == null || mediaType.isBlank()) {
                     mediaType = "image/jpeg";
                 }
-                return new ProcessedInbodyFile(file.getBytes(), mediaType);
+                return new ProcessedInbodyFile(file.getBytes(), mediaType, 1);
             }
 
             try (PDDocument document = Loader.loadPDF(file.getBytes())) {
@@ -310,7 +354,7 @@ public class AiController {
                 var image = renderer.renderImageWithDPI(0, 220, ImageType.RGB);
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 ImageIO.write(image, "jpg", out);
-                return new ProcessedInbodyFile(out.toByteArray(), "image/jpeg");
+                return new ProcessedInbodyFile(out.toByteArray(), "image/jpeg", document.getNumberOfPages());
             }
         } catch (ResponseStatusException e) {
             throw e;
@@ -405,7 +449,8 @@ public class AiController {
         }
     }
 
-    private record ProcessedInbodyFile(byte[] imageBytes, String mediaType) {}
+    /** AI 에 보낼 그림. pageCount 는 원본 쪽수(사진은 1, PDF 는 첫 장만 그림으로 바꾼다). */
+    private record ProcessedInbodyFile(byte[] imageBytes, String mediaType, int pageCount) {}
 
     private static class PdfWriter {
         private final PDDocument document;
