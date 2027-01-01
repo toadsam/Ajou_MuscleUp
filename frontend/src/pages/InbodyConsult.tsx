@@ -23,6 +23,9 @@ import { friendlyError, httpError } from "../lib/httpError";
 import { api } from "../lib/api";
 import { toast } from "../lib/toast";
 import InbodyVerdict from "../components/inbody/InbodyVerdict";
+import MetricConfirmStep from "../components/inbody/MetricConfirmStep";
+import { INBODY_CORE_KEYS } from "../lib/inbodyMetrics";
+import type { ReadConfidence } from "../lib/inbodyMetrics";
 import type { StageCharacter } from "../components/workout/LiftStage";
 import {
   buildInbodyVerdict,
@@ -48,6 +51,14 @@ type InbodyResponse = {
   sourceType: string;
 };
 
+type InbodyExtractResponse = {
+  metrics: Record<string, string>;
+  confidence: Record<string, ReadConfidence>;
+  missingCore: string[];
+  sourceType: string;
+  warnings: string[];
+};
+
 type ProfileGender = "MALE" | "FEMALE";
 
 type ConsultationSection = {
@@ -55,8 +66,6 @@ type ConsultationSection = {
   title: string;
   content: string;
 };
-
-const CORE_KEYS = ["weight_kg", "skeletal_muscle_kg", "body_fat_percent", "visceral_fat_level"] as const;
 
 const metricLabels: Record<string, string> = {
   height_cm: "키 (cm)",
@@ -119,13 +128,13 @@ const boardField =
 const MIN_SECTION_DIGEST_ITEMS = 3;
 const MAX_SECTION_DIGEST_ITEMS = 4;
 const workflowCards = [
-  { step: "Step 01", title: "인바디 업로드", desc: "사진/PDF를 올리고 OCR 추출을 시작합니다." },
-  { step: "Step 02", title: "목표/강도 설정", desc: "감량/증량 방향과 난이도를 지정합니다." },
-  { step: "Step 03", title: "상담 리포트 확인", desc: "차트 분석과 주차별 가이드를 확인합니다." },
+  { step: "Step 01", title: "결과지 올리기", desc: "사진이나 PDF 를 올리면 숫자를 읽어 와요." },
+  { step: "Step 02", title: "숫자 확인", desc: "읽은 숫자가 결과지와 같은지 보고, 틀리면 고쳐요." },
+  { step: "Step 03", title: "상담 리포트", desc: "확인한 숫자로 차트와 주차별 가이드를 받아요." },
 ] as const;
 const consultModes = [
-  { value: "upload", label: "파일 업로드 상담", desc: "인바디 이미지/PDF로 분석합니다." },
-  { value: "manual", label: "직접 입력 상담", desc: "수치를 직접 넣고 바로 상담합니다." },
+  { value: "upload", label: "결과지 올리기", desc: "사진이나 PDF 에서 숫자를 읽어 와요." },
+  { value: "manual", label: "직접 입력", desc: "결과지를 보고 숫자를 직접 넣어요." },
 ] as const;
 
 export default function InbodyConsult() {
@@ -149,7 +158,13 @@ export default function InbodyConsult() {
     inbody_score: "",
   });
   const [loading, setLoading] = useState(false);
-  const [reviewLoading, setReviewLoading] = useState(false);
+  // 올리기(input) → 숫자 확인(confirm) → 상담 결과(result). 숫자를 확인하기 전에는 상담을 시작하지 않는다
+  const [step, setStep] = useState<"input" | "confirm" | "result">("input");
+  const [busyKind, setBusyKind] = useState<"read" | "consult">("read");
+  const [elapsedSec, setElapsedSec] = useState(0);
+  // 파일에서 읽었을 때만 있다. 직접 입력이면 null
+  const [readConfidence, setReadConfidence] = useState<Record<string, ReadConfidence> | null>(null);
+  const [readWarnings, setReadWarnings] = useState<string[]>([]);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [goalSaving, setGoalSaving] = useState(false);
 
@@ -203,9 +218,19 @@ export default function InbodyConsult() {
   useEffect(() => {
     if (result) setVerdictKey((k) => k + 1);
   }, [result]);
-  const [confirmedMetrics, setConfirmedMetrics] = useState<Record<string, string>>({});
-  const [reviewGoal, setReviewGoal] = useState("");
-  const [reviewNotes, setReviewNotes] = useState("");
+
+  // 기다리는 동안 몇 초 지났는지
+  useEffect(() => {
+    if (!loading) return;
+    setElapsedSec(0);
+    const timer = window.setInterval(() => setElapsedSec((sec) => sec + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [loading]);
+
+  const showConfirmStep = () => {
+    setStep("confirm");
+    window.setTimeout(() => recheckRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  };
   const captureRef = useRef<HTMLDivElement | null>(null);
 
   // 결과 맨 위 판정 장면 — 핵심 4칸 + 인바디 점수로 '오늘 올린 원판'. 키는 입력칸 → 결과의 키 순
@@ -326,10 +351,14 @@ export default function InbodyConsult() {
     return buildDomain(values, 4);
   }, [weeklyData]);
 
+  // 1단계: 파일이면 숫자만 읽어 오고, 직접 입력이면 AI 없이 바로 확인 칸으로
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    setError(null);
     if (consultMode === "manual") {
-      await submitManualConsult();
+      setReadConfidence(null);
+      setReadWarnings([]);
+      showConfirmStep();
       return;
     }
     if (!file) {
@@ -337,48 +366,46 @@ export default function InbodyConsult() {
       return;
     }
 
+    setBusyKind("read");
     setLoading(true);
-    setError(null);
     try {
       const formData = new FormData();
       formData.append("file", file);
-      if (goal.trim()) formData.append("goal", goal.trim());
-      if (notes.trim()) formData.append("notes", notes.trim());
-      formData.append("goalIntensity", goalIntensity);
-      if (profileGender) formData.append("gender", profileGender);
-      if (profileAge.trim()) formData.append("age", profileAge.trim());
-      if (profileHeightCm.trim()) formData.append("heightCm", profileHeightCm.trim());
 
-      const res = await fetch(`${API_BASE}/api/ai/inbody/consult`, {
+      const res = await fetch(`${API_BASE}/api/ai/inbody/extract`, {
         method: "POST",
         body: formData,
         credentials: "include",
       });
-      if (!res.ok) throw await httpError(res, "상담 요청을 처리하지 못했어요.");
-      const data = (await res.json()) as InbodyResponse;
-      setResult(data);
-      setConfirmedMetrics(extractCoreMetrics(data.metrics));
+      if (!res.ok) throw await httpError(res, "결과지를 읽지 못했어요.");
+      const data = (await res.json()) as InbodyExtractResponse;
+      setManualMetrics((prev) => ({ ...prev, ...data.metrics }));
+      setReadConfidence(data.confidence);
+      setReadWarnings(data.warnings ?? []);
+      setResult(null);
+      showConfirmStep();
     } catch (err: any) {
-      setError(friendlyError(err, "분석 중 오류가 발생했습니다."));
+      setError(friendlyError(err, "결과지를 읽는 중 오류가 났어요."));
     } finally {
       setLoading(false);
     }
   };
 
-  const submitManualConsult = async () => {
+  // 2단계 → 3단계: 확인한 숫자로 상담
+  const startConsult = async () => {
     const cleanedMetrics = Object.fromEntries(
       Object.entries(manualMetrics)
         .map(([key, value]) => [key, value.trim()])
         .filter(([, value]) => value.length > 0)
     );
 
-    const requiredKeys = ["weight_kg", "skeletal_muscle_kg", "body_fat_percent", "visceral_fat_level"];
-    const missingRequired = requiredKeys.filter((key) => !cleanedMetrics[key]);
+    const missingRequired = INBODY_CORE_KEYS.filter((key) => !cleanedMetrics[key]);
     if (missingRequired.length > 0) {
-      setError("직접 입력 상담은 체중, 골격근량, 체지방률, 내장지방 레벨을 먼저 입력해 주세요.");
+      setError("체중, 골격근량, 체지방률, 내장지방 레벨을 먼저 입력해 주세요.");
       return;
     }
 
+    setBusyKind("consult");
     setLoading(true);
     setError(null);
     try {
@@ -399,43 +426,11 @@ export default function InbodyConsult() {
       if (!res.ok) throw await httpError(res, "상담 요청을 처리하지 못했어요.");
       const data = (await res.json()) as InbodyResponse;
       setResult(data);
-      setConfirmedMetrics(extractCoreMetrics(data.metrics));
+      setStep("result");
     } catch (err: any) {
-      setError(friendlyError(err, "직접 입력 상담 중 오류가 발생했습니다."));
+      setError(friendlyError(err, "상담 중 오류가 발생했습니다."));
     } finally {
       setLoading(false);
-    }
-  };
-
-  const rerunWithConfirmedMetrics = async () => {
-    if (!result) return;
-    setReviewLoading(true);
-    setError(null);
-    try {
-      const nextGoal = reviewGoal.trim() || goal.trim();
-      const nextNotes = reviewNotes.trim() || notes.trim();
-      const res = await fetch(`${API_BASE}/api/ai/inbody/review-consult`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          metrics: { ...result.metrics, ...confirmedMetrics },
-          goal: nextGoal,
-          notes: nextNotes,
-          goalIntensity,
-          gender: profileGender || null,
-          age: parseOptionalInt(profileAge),
-          heightCm: parseOptionalInt(profileHeightCm),
-        }),
-      });
-      if (!res.ok) throw await httpError(res, "상담 요청을 처리하지 못했어요.");
-      const data = (await res.json()) as InbodyResponse;
-      setResult(data);
-      setConfirmedMetrics(extractCoreMetrics(data.metrics));
-    } catch (err: any) {
-      setError(friendlyError(err, "재상담 중 오류가 발생했습니다."));
-    } finally {
-      setReviewLoading(false);
     }
   };
 
@@ -586,7 +581,7 @@ export default function InbodyConsult() {
         <div data-pdf-block="1" className="dg-steel dg-rise relative p-6 md:p-8">
           <p className="dg-chip relative bg-plate-yellow text-sm text-black">AI InBody Studio</p>
           <h1 className="relative mt-3 text-3xl leading-tight md:text-4xl">인바디 AI 상담 대시보드</h1>
-          <p className="relative mt-3 max-w-3xl text-sm text-steel-300 md:text-base">OCR 추출, 핵심 수치 재확인, 맞춤 상담과 차트, PDF 보고서까지 한 화면에서 빠르게 처리합니다.</p>
+          <p className="relative mt-3 max-w-3xl text-sm text-steel-300 md:text-base">결과지를 올리고, 읽은 숫자를 확인한 뒤 맞춤 상담과 차트, PDF 보고서를 받아요.</p>
           <div className="relative mt-5 grid gap-3 md:grid-cols-3">
             {workflowCards.map((card, idx) => (
               <div
@@ -682,30 +677,9 @@ export default function InbodyConsult() {
               <p className="mt-1 text-xs font-normal text-steel-600">{file?.name ? `선택 파일: ${file.name}` : "선택된 파일 없음"}</p>
             </label>
           ) : (
-            <div className="grid gap-3 md:col-span-2 md:grid-cols-2 xl:grid-cols-3">
-              {[
-                ["height_cm", "키 (cm)"],
-                ["weight_kg", "체중 (kg)"],
-                ["skeletal_muscle_kg", "골격근량 (kg)"],
-                ["body_fat_kg", "체지방량 (kg)"],
-                ["body_fat_percent", "체지방률 (%)"],
-                ["bmi", "BMI"],
-                ["bmr_kcal", "기초대사량 (kcal)"],
-                ["visceral_fat_level", "내장지방 레벨"],
-                ["inbody_score", "인바디 점수"],
-              ].map(([key, label]) => (
-                <label key={key} className="block text-sm font-semibold">
-                  {label}
-                  <input
-                    type="text"
-                    value={manualMetrics[key] || ""}
-                    onChange={(e) => setManualMetrics((prev) => ({ ...prev, [key]: e.target.value }))}
-                    placeholder={key === "weight_kg" ? "예: 55.2" : "직접 입력"}
-                    className={boardField}
-                  />
-                </label>
-              ))}
-            </div>
+            <p className="self-end rounded-md border-2 border-steel-300 bg-white px-3 py-3 text-sm text-steel-600">
+              숫자는 다음 단계에서 넣어요. 필수는 체중 · 골격근량 · 체지방률 · 내장지방 레벨 4칸이에요.
+            </p>
           )}
 
           <label className="block text-sm font-semibold">
@@ -760,7 +734,7 @@ export default function InbodyConsult() {
 
           <div className="flex flex-wrap items-center gap-3 md:col-span-2">
             <button type="submit" disabled={loading} className="dg-btn dg-btn-primary">
-              {loading ? "AI 상담 중..." : consultMode === "upload" ? "분석 시작" : "직접 입력 상담 시작"}
+              {loading ? (busyKind === "read" ? "읽는 중..." : "상담 중...") : consultMode === "upload" ? "숫자 읽기" : "숫자 입력하기"}
             </button>
             {result && (
               <button type="button" onClick={exportPdf} disabled={pdfLoading} className="dg-btn dg-btn-steel text-sm">
@@ -793,19 +767,42 @@ export default function InbodyConsult() {
           </div>
         )}
 
+        {step === "confirm" && (
+          <div ref={recheckRef} className="scroll-mt-28">
+            <MetricConfirmStep
+              metrics={manualMetrics}
+              onChange={(key, value) => setManualMetrics((prev) => ({ ...prev, [key]: value }))}
+              confidence={readConfidence}
+              warnings={readWarnings}
+              busy={loading}
+              onStart={() => void startConsult()}
+              onBack={() => {
+                setStep("input");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+          </div>
+        )}
+
         {loading && (
-          <div className="dg-steel dg-rise flex items-center gap-4 p-6">
+          <div className="dg-steel dg-rise flex items-center gap-4 p-6" role="status">
             <span className="dg-loading-plates" aria-label="불러오는 중">
               <i />
               <i />
               <i />
               <i />
             </span>
-            <p className="text-sm font-semibold text-steel-200">AI 상담 중...</p>
+            <div>
+              <p className="text-sm font-semibold text-steel-200">
+                {busyKind === "read" ? "결과지를 읽고 있어요" : "상담을 쓰고 있어요"}
+                <span className="ml-2 font-num text-base text-plate-yellow">{elapsedSec}초</span>
+              </p>
+              <p className="mt-1 text-xs text-steel-400">길면 1분쯤 걸려요. 창을 닫지 말고 기다려 주세요.</p>
+            </div>
           </div>
         )}
 
-        {!result && !loading && (
+        {step === "input" && !loading && (
           <div data-pdf-block="1" className="dg-steel dg-rise relative p-6 md:p-8" style={{ animationDelay: "120ms" }}>
             <h3 className="font-display text-xl text-chalk">상담 시작 전 안내</h3>
             <p className="mt-2 text-sm leading-relaxed text-steel-300">
@@ -829,9 +826,9 @@ export default function InbodyConsult() {
           </div>
         )}
 
-        {result && (
+        {result && step === "result" && (
           <div className="space-y-5">
-            {/* PDF 에는 넣지 않는다(움직이는 장면). 보류의 "숫자 확인하기"는 아래 입력값 재확인 칸으로 */}
+            {/* PDF 에는 넣지 않는다(움직이는 장면). 보류의 "숫자 확인하기"는 숫자 확인 단계로 돌아간다 */}
             {verdict && (
               <InbodyVerdict
                 verdict={verdict}
@@ -839,7 +836,7 @@ export default function InbodyConsult() {
                 character={character}
                 mbti={mbti}
                 replayKey={verdictKey}
-                onConfirm={() => recheckRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                onConfirm={showConfirmStep}
               />
             )}
             <div data-pdf-block="1" className="flex flex-wrap items-center gap-3">
@@ -997,62 +994,11 @@ export default function InbodyConsult() {
               </div>
             )}
 
-            <div ref={recheckRef} data-pdf-block="1" className="dg-whiteboard scroll-mt-28 p-5">
-              <h3 className="font-pen text-3xl leading-none text-board-red">입력값 재확인 (핵심 4개)</h3>
-              <p className="mt-1 text-xs text-steel-600">오인식이 의심되면 수정 후 재상담을 눌러 주세요.</p>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {CORE_KEYS.map((key) => (
-                  <label key={key} className="text-xs font-semibold">
-                    {metricLabels[key]}
-                    <input
-                      type="text"
-                      value={confirmedMetrics[key] || ""}
-                      onChange={(e) => setConfirmedMetrics((prev) => ({ ...prev, [key]: e.target.value }))}
-                      className={`${boardField} font-num text-base font-bold`}
-                    />
-                  </label>
-                ))}
-              </div>
-              <div className="mt-3 grid gap-3 md:grid-cols-2">
-                <label className="text-xs font-semibold">
-                  재상담 목표 (선택)
-                  <input
-                    type="text"
-                    value={reviewGoal}
-                    onChange={(e) => setReviewGoal(e.target.value)}
-                    placeholder={goal || "예: 체지방 감량 + 근육량 유지"}
-                    className={boardField}
-                  />
-                </label>
-                <label className="text-xs font-semibold">
-                  재상담 추가 메모 (선택)
-                  <input
-                    type="text"
-                    value={reviewNotes}
-                    onChange={(e) => setReviewNotes(e.target.value)}
-                    placeholder={notes || "예: 식단은 현실적으로 간단하게"}
-                    className={boardField}
-                  />
-                </label>
-              </div>
-              <div className="mt-4 flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={rerunWithConfirmedMetrics}
-                  disabled={reviewLoading}
-                  className="dg-btn dg-chalk-burst bg-plate-yellow text-sm text-black"
-                >
-                  {reviewLoading ? "재상담 중..." : "확정값으로 재상담"}
-                </button>
-                {reviewLoading && (
-                  <span className="dg-loading-plates" aria-label="불러오는 중">
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                )}
-              </div>
+            <div className="dg-well flex flex-wrap items-center gap-3 p-4">
+              <p className="min-w-0 flex-1 text-sm text-steel-300">숫자가 결과지와 다르면 고쳐서 다시 상담받을 수 있어요.</p>
+              <button type="button" onClick={showConfirmStep} className="dg-btn dg-btn-steel text-sm">
+                숫자 다시 확인하기
+              </button>
             </div>
 
             <div data-pdf-block="1" className="grid gap-4 lg:grid-cols-3">
@@ -1384,15 +1330,6 @@ function sectionHelper(key: string) {
     default:
       return "\uc0c1\ub2f4 \ub0b4\uc6a9\uc744 \uc21c\uc11c\ub300\ub85c \uc77d\uc5b4 \ub0b4\ub824\uac00\uba74 \ub429\ub2c8\ub2e4.";
   }
-}
-
-function extractCoreMetrics(metrics: Record<string, string>): Record<string, string> {
-  return {
-    weight_kg: metrics.weight_kg || "",
-    skeletal_muscle_kg: metrics.skeletal_muscle_kg || "",
-    body_fat_percent: metrics.body_fat_percent || "",
-    visceral_fat_level: metrics.visceral_fat_level || "",
-  };
 }
 
 const SECTION_TONES = {
