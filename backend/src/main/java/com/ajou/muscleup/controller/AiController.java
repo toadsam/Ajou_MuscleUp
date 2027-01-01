@@ -5,6 +5,7 @@ import com.ajou.muscleup.entity.AiMessageType;
 import com.ajou.muscleup.service.AiChatHistoryService;
 import com.ajou.muscleup.security.RateLimiter;
 import com.ajou.muscleup.service.AiService;
+import com.ajou.muscleup.service.InbodyReadStatService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -54,6 +55,7 @@ public class AiController {
     private final AiService aiService;
     private final AiChatHistoryService aiChatHistoryService;
     private final RateLimiter rateLimiter;
+    private final InbodyReadStatService inbodyReadStatService;
 
     private static final int MAX_CHAT_CONTEXT_CHARS = 6000;
 
@@ -213,6 +215,13 @@ public class AiController {
                 "InBody confirmed metrics review",
                 consultation
         );
+
+        // 숫자 읽기 집계는 상담이 된 뒤에. 세다가 실패해도 상담 결과는 돌려준다
+        try {
+            inbodyReadStatService.record(req.getReadFeedback());
+        } catch (RuntimeException e) {
+            log.warn("인바디 읽기 집계를 남기지 못했다: {}", e.getClass().getSimpleName());
+        }
 
         return ResponseEntity.ok(toInbodyResponse(result, "USER_CONFIRMED", "confirmed-metrics"));
     }
