@@ -165,6 +165,8 @@ export default function InbodyConsult() {
   // 파일에서 읽었을 때만 있다. 직접 입력이면 null
   const [readConfidence, setReadConfidence] = useState<Record<string, ReadConfidence> | null>(null);
   const [readWarnings, setReadWarnings] = useState<string[]>([]);
+  // AI 가 읽어 온 원래 값. 상담을 시작할 때 지금 값과 견줘 "고친 칸" 이름만 서버에 알린다(#101). 한 번 알리면 비운다
+  const [readOriginal, setReadOriginal] = useState<Record<string, string> | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [goalSaving, setGoalSaving] = useState(false);
 
@@ -358,6 +360,7 @@ export default function InbodyConsult() {
     if (consultMode === "manual") {
       setReadConfidence(null);
       setReadWarnings([]);
+      setReadOriginal(null);
       showConfirmStep();
       return;
     }
@@ -382,6 +385,7 @@ export default function InbodyConsult() {
       setManualMetrics((prev) => ({ ...prev, ...data.metrics }));
       setReadConfidence(data.confidence);
       setReadWarnings(data.warnings ?? []);
+      setReadOriginal(data.metrics);
       setResult(null);
       showConfirmStep();
     } catch (err: any) {
@@ -421,11 +425,14 @@ export default function InbodyConsult() {
           gender: profileGender || null,
           age: parseOptionalInt(profileAge),
           heightCm: parseOptionalInt(profileHeightCm),
+          readFeedback: readOriginal ? buildReadFeedback(readOriginal, manualMetrics) : undefined,
         }),
       });
       if (!res.ok) throw await httpError(res, "상담 요청을 처리하지 못했어요.");
       const data = (await res.json()) as InbodyResponse;
       setResult(data);
+      // 같은 사진으로 다시 상담해도 두 번 세지 않게
+      setReadOriginal(null);
       setStep("result");
     } catch (err: any) {
       setError(friendlyError(err, "상담 중 오류가 발생했습니다."));
@@ -2201,6 +2208,32 @@ const renderMacroLabel = (props: MacroLabelProps) => (
 );
 
 const legendText = (value: string) => <span style={{ color: CHART.tick, fontWeight: 700 }}>{value}</span>;
+
+/**
+ * AI 가 읽은 값과 사용자가 확정한 값을 견줘 칸 이름만 추린다. 값은 보내지 않는다.
+ * 읽은 칸 = AI 가 값을 준 칸, 고친 칸 = 그 값이 달라진 칸, 채운 칸 = AI 가 비웠는데 사용자가 넣은 칸.
+ */
+function buildReadFeedback(original: Record<string, string>, confirmed: Record<string, string>) {
+  const sameValue = (a: string, b: string) => {
+    const x = Number(a.replace(",", "."));
+    const y = Number(b.replace(",", "."));
+    return Number.isFinite(x) && Number.isFinite(y) && b.trim() !== "" ? x === y : a.trim() === b.trim();
+  };
+  const readKeys: string[] = [];
+  const correctedKeys: string[] = [];
+  const filledKeys: string[] = [];
+  for (const key of Object.keys(original)) {
+    const before = (original[key] ?? "").trim();
+    const after = (confirmed[key] ?? "").trim();
+    if (before) {
+      readKeys.push(key);
+      if (!sameValue(before, after)) correctedKeys.push(key);
+    } else if (after) {
+      filledKeys.push(key);
+    }
+  }
+  return { readKeys, correctedKeys, filledKeys };
+}
 
 function parseOptionalInt(raw: string): number | null {
   const trimmed = raw.trim();
