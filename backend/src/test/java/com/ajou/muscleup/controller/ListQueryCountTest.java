@@ -2,6 +2,7 @@ package com.ajou.muscleup.controller;
 
 import com.ajou.muscleup.config.TimeConfig;
 import com.ajou.muscleup.entity.BragComment;
+import com.ajou.muscleup.entity.BragLike;
 import com.ajou.muscleup.entity.BragPost;
 import com.ajou.muscleup.entity.BragVisibility;
 import com.ajou.muscleup.entity.CmsEvent;
@@ -198,5 +199,71 @@ class ListQueryCountTest {
                 .title("행사 " + (++seq)).summary("요약").content("내용").thumbnailUrl("/t.png")
                 .startAt(now.minusDays(1)).endAt(now.plusDays(7)).status(CmsEventStatus.ACTIVE)
                 .ctaText("보기").ctaLink("/events").tags(new ArrayList<>(List.of("태그"))).build()));
+    }
+
+    /* ---------- 반복문 안에서 직접 조회하던 곳 (#125 2/3) ---------- */
+
+    private WorkoutCrew gymOf(User owner, String name) {
+        int n = ++seq;
+        WorkoutCrew g = WorkoutCrew.builder().name(name + " " + n).slug("qc-gym-" + n).owner(owner).build();
+        em.persist(g);
+        return g;
+    }
+
+    private void join(WorkoutCrew g, WorkoutCrewMemberRole role) {
+        em.persist(WorkoutCrewMember.builder().crew(g).user(me).role(role).build());
+    }
+
+    @Test
+    void myPageLikes() throws Exception {
+        assertSameAt3And9("/api/mypage", "$.recentLikes.length()",
+                () -> em.persist(BragLike.builder().bragPost(brag(user("author"))).user(me).build()));
+    }
+
+    // 짐 주인은 남이어야 한다 — 내가 주인이면 역할을 DB 에 묻지 않아 N+1 이 드러나지 않는다
+    @Test
+    void gymSearch() throws Exception {
+        assertSameAt3And9("/api/gyms?q=qcfind", LIST, () -> gymOf(user("owner"), "qcfind"));
+    }
+
+    @Test
+    void myGyms() throws Exception {
+        assertSameAt3And9("/api/gyms/mine", LIST, () -> join(gymOf(user("owner"), "qcmine"), WorkoutCrewMemberRole.MEMBER));
+    }
+
+    /** 역할을 한 번에 읽어도 응답의 역할은 그대로여야 한다: 주인 · 스태프 · 멤버 · 가입 안 함 */
+    @Test
+    void gymListsKeepMyRole() throws Exception {
+        User other = user("owner");
+        WorkoutCrew mineAsOwner = gymOf(me, "qcrole-owner");
+        join(mineAsOwner, WorkoutCrewMemberRole.OWNER);
+        // 주인인데 멤버 표에는 MEMBER 로 적힌 경우 — 주인이 이긴다
+        join(gymOf(me, "qcrole-ownerfirst"), WorkoutCrewMemberRole.MEMBER);
+        join(gymOf(other, "qcrole-staff"), WorkoutCrewMemberRole.STAFF);
+        join(gymOf(other, "qcrole-member"), WorkoutCrewMemberRole.MEMBER);
+        gymOf(other, "qcrole-none");
+        em.flush();
+        em.clear();
+
+        mvc.perform(get("/api/gyms?q=qcrole").with(as(me))).andExpect(status().isOk())
+                .andExpect(jsonPath(LIST).value(5))
+                .andExpect(jsonPath("$[?(@.name =~ /qcrole-owner .*/)].myRole").value("OWNER"))
+                .andExpect(jsonPath("$[?(@.name =~ /qcrole-ownerfirst .*/)].myRole").value("OWNER"))
+                .andExpect(jsonPath("$[?(@.name =~ /qcrole-staff .*/)].myRole").value("STAFF"))
+                .andExpect(jsonPath("$[?(@.name =~ /qcrole-member .*/)].myRole").value("MEMBER"))
+                .andExpect(jsonPath("$[?(@.name =~ /qcrole-member .*/)].joined").value(true))
+                .andExpect(jsonPath("$[?(@.name =~ /qcrole-none .*/)].joined").value(false))
+                .andExpect(jsonPath("$[?(@.name =~ /qcrole-none .*/ && @.myRole != null)]").isEmpty());
+        em.clear();
+        mvc.perform(get("/api/gyms/mine").with(as(me))).andExpect(status().isOk())
+                .andExpect(jsonPath(LIST).value(4))
+                .andExpect(jsonPath("$[?(@.name =~ /qcrole-owner .*/)].myRole").value("OWNER"))
+                .andExpect(jsonPath("$[?(@.name =~ /qcrole-ownerfirst .*/)].myRole").value("OWNER"))
+                .andExpect(jsonPath("$[?(@.name =~ /qcrole-staff .*/)].myRole").value("STAFF"))
+                .andExpect(jsonPath("$[?(@.name =~ /qcrole-member .*/)].myRole").value("MEMBER"));
+        // 로그인하지 않으면 역할이 없다
+        mvc.perform(get("/api/gyms?q=qcrole")).andExpect(status().isOk())
+                .andExpect(jsonPath(LIST).value(5))
+                .andExpect(jsonPath("$[?(@.myRole != null)]").isEmpty());
     }
 }

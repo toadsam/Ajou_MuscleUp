@@ -25,6 +25,10 @@ public interface WorkoutCrewMemberRepository extends JpaRepository<WorkoutCrewMe
     @Query("select m.crew.id from WorkoutCrewMember m where m.user.id = :userId")
     List<Long> findCrewIdsByUserId(@Param("userId") Long userId);
 
+    /** 짐 목록용: 내가 들어간 짐과 거기서의 역할을 한 번에. [짐 번호, 역할] */
+    @Query("select m.crew.id, m.role from WorkoutCrewMember m where m.user.id = :userId")
+    List<Object[]> findCrewIdAndRoleByUserId(@Param("userId") Long userId);
+
     long countByCrew(WorkoutCrew crew);
 
     // 내 짐 목록용: 짐(crew)을 함께 읽는다
