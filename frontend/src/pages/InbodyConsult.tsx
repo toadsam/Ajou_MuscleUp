@@ -27,13 +27,8 @@ import MetricConfirmStep from "../components/inbody/MetricConfirmStep";
 import { INBODY_CORE_KEYS } from "../lib/inbodyMetrics";
 import type { ReadConfidence } from "../lib/inbodyMetrics";
 import type { StageCharacter } from "../components/workout/LiftStage";
-import {
-  buildInbodyVerdict,
-  getBmiThreshold,
-  getBodyFatThreshold,
-  getSkeletalMuscleThreshold,
-  getVisceralFatThreshold,
-} from "../lib/inbodyVerdict";
+import { buildInbodyVerdict } from "../lib/inbodyVerdict";
+import type { InbodyAssessment, ServerBand } from "../lib/inbodyVerdict";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 
@@ -49,6 +44,8 @@ type InbodyResponse = {
   reviewRequired: boolean;
   warnings: string[];
   sourceType: string;
+  /** 서버가 숫자로 내린 판단(#102). 칸별 구간 · 몸 유형 · 먼저 할 일은 여기서 온다 */
+  assessment?: InbodyAssessment | null;
 };
 
 type InbodyExtractResponse = {
@@ -243,14 +240,10 @@ export default function InbodyConsult() {
             metrics: result.metrics,
             confidence: result.confidence,
             reviewRequired: result.reviewRequired,
-            context: {
-              gender: profileGender,
-              age: toNumber(profileAge),
-              heightCm: toNumber(profileHeightCm) || toNumber(result.metrics.height_cm),
-            },
+            bands: result.assessment?.bands,
           })
         : null,
-    [result, profileGender, profileAge, profileHeightCm]
+    [result]
   );
 
   const compositionData = useMemo(() => {
@@ -320,28 +313,8 @@ export default function InbodyConsult() {
   );
   const beginnerHighlights = useMemo(() => (result ? buildBeginnerHighlights(result) : []), [result]);
   const actionChecklist = useMemo(() => (result ? buildActionChecklist(result) : []), [result]);
-  const metricInsightCards = useMemo(
-    () =>
-      result
-        ? buildMetricInsightCards(result.metrics, {
-            gender: profileGender,
-            age: toNumber(profileAge),
-            heightCm: toNumber(profileHeightCm),
-          })
-        : [],
-    [result, profileGender, profileAge, profileHeightCm]
-  );
-  const personalInterpretation = useMemo(
-    () =>
-      result
-        ? buildPersonalMetricSummaries(result.metrics, {
-            gender: profileGender,
-            age: toNumber(profileAge),
-            heightCm: toNumber(profileHeightCm),
-          })
-        : [],
-    [result, profileGender, profileAge, profileHeightCm]
-  );
+  const metricInsightCards = useMemo(() => (result ? buildMetricInsightCards(result.metrics, result.assessment) : []), [result]);
+  const personalInterpretation = useMemo(() => (result ? buildPersonalMetricSummaries(result.metrics, result.assessment) : []), [result]);
 
   const compositionDomain = useMemo(() => {
     const values = compositionData.flatMap((x) => [x.current, x.target]);
@@ -1799,20 +1772,22 @@ function buildBeginnerHighlights(result: InbodyResponse) {
   const weight = toNumber(result.metrics.weight_kg);
   const muscle = toNumber(result.metrics.skeletal_muscle_kg);
   const bodyFatPercent = toNumber(result.metrics.body_fat_percent);
-  const bmi = toNumber(result.metrics.bmi);
   const calories = toNumber(result.dailyNutrition.calories_kcal);
   const weekly = result.weeklyCheckpoints?.[0];
+  // 몸 유형과 먼저 할 일은 서버 판단에서 온다
+  const bodyType = result.assessment?.bodyType?.label;
+  const [firstPriority, ...nextPriorities] = result.assessment?.priorities ?? [];
 
   return [
     {
       eyebrow: "현재 상태",
-      title: beginnerStateTitle(bodyFatPercent, bmi),
-      description: `체중 ${weight || "-"}kg, 골격근량 ${muscle || "-"}kg, 체지방률 ${bodyFatPercent || "-"}% 기준으로 보면 ${beginnerStateDescription(bodyFatPercent, bmi)}`,
+      title: bodyType ?? "숫자를 더 넣으면 유형을 알려 드려요",
+      description: `체중 ${weight || "-"}kg, 골격근량 ${muscle || "-"}kg, 체지방률 ${bodyFatPercent || "-"}% 를 기준으로 본 유형이에요.`,
     },
     {
       eyebrow: "우선순위",
-      title: primaryFocusTitle(bodyFatPercent, muscle),
-      description: primaryFocusDescription(bodyFatPercent, muscle),
+      title: firstPriority?.label ?? "숫자부터 다시 확인",
+      description: nextPriorities.length > 0 ? `그다음은 ${nextPriorities.map((p) => p.label).join(", ")} 순서예요.` : "먼저 이것 하나에 집중해요.",
     },
     {
       eyebrow: "식단 방향",
@@ -1829,7 +1804,7 @@ function buildBeginnerHighlights(result: InbodyResponse) {
 
 function buildActionChecklist(result: InbodyResponse) {
   const protein = toNumber(result.dailyNutrition.protein_g);
-  const cardioFocus = toNumber(result.metrics.body_fat_percent) >= 28;
+  const cardioFocus = result.assessment?.fatLossAdvised === true;
   return [
     "인바디 핵심 수치 4개를 다시 확인하고 오인식이 있으면 먼저 수정하세요.",
     cardioFocus
@@ -1842,18 +1817,12 @@ function buildActionChecklist(result: InbodyResponse) {
   ];
 }
 
-type PersonalContext = {
-  gender: ProfileGender | "";
-  age: number;
-  heightCm: number;
-};
-
-function buildMetricInsightCards(metrics: Record<string, string>, context: PersonalContext) {
+function buildMetricInsightCards(metrics: Record<string, string>, assessment: InbodyAssessment | null | undefined) {
   return [
-    metricInsight("골격근량", metrics.skeletal_muscle_kg ? `${metrics.skeletal_muscle_kg}kg` : "-", interpretSkeletalMuscleWithContext(toNumber(metrics.skeletal_muscle_kg), context)),
-    metricInsight("BMI", metrics.bmi, interpretBmiWithContext(toNumber(metrics.bmi), context)),
-    metricInsight("체지방률", metrics.body_fat_percent ? `${metrics.body_fat_percent}%` : "-", interpretBodyFatWithContext(toNumber(metrics.body_fat_percent), context)),
-    metricInsight("내장지방 레벨", metrics.visceral_fat_level, interpretVisceralFatWithContext(toNumber(metrics.visceral_fat_level), context)),
+    metricInsight("골격근량", metrics.skeletal_muscle_kg ? `${metrics.skeletal_muscle_kg}kg` : "-", insightFor("skeletal_muscle_kg", assessment)),
+    metricInsight("BMI", metrics.bmi, insightFor("bmi", assessment)),
+    metricInsight("체지방률", metrics.body_fat_percent ? `${metrics.body_fat_percent}%` : "-", insightFor("body_fat_percent", assessment)),
+    metricInsight("내장지방 레벨", metrics.visceral_fat_level, insightFor("visceral_fat_level", assessment)),
   ];
 }
 
@@ -1875,117 +1844,54 @@ type MetricInsight = {
   toneClass: string;
 };
 
-function interpretBmi(value: number): MetricInsight {
-  if (!value) return neutralInsight("데이터 확인", "BMI 수치가 비어 있어 체중 범위 해석을 생략했습니다.");
-  if (value < 18.5) return positiveInsight("낮은 편", "체중이 비교적 낮은 편입니다.", "무리한 감량보다 근육과 식사량을 안정적으로 확보하는 쪽이 더 중요합니다.");
-  if (value < 23) return positiveInsight("표준", "체중 범위는 비교적 안정적입니다.", "현재 체중 유지 또는 체지방/근육 구성 개선에 집중하면 됩니다.");
-  if (value < 25) return cautionInsight("주의", "체중 관리가 조금 필요한 구간입니다.", "식단 균형과 활동량을 조정하면 충분히 개선 가능한 범위입니다.");
-  return cautionInsight("관리 필요", "체중 감량 우선순위가 높아 보입니다.", "급하게 줄이기보다 주차별 목표를 나눠 꾸준히 내려가는 것이 좋습니다.");
-}
-
-function interpretBodyFat(value: number): MetricInsight {
-  if (!value) return neutralInsight("데이터 확인", "체지방률 수치가 비어 있어 해석을 생략했습니다.");
-  if (value < 20) return positiveInsight("양호", "체지방률은 비교적 안정적입니다.", "지금은 감량보다 근력 향상과 체형 보정 쪽 설명을 더 중요하게 보면 됩니다.");
-  if (value < 28) return cautionInsight("보통", "체지방 관리가 필요한 시작 구간입니다.", "식단과 운동을 함께 조정하면 눈에 띄는 변화를 만들기 좋습니다.");
-  return cautionInsight("우선 관리", "체지방 감량이 가장 중요한 과제로 보입니다.", "유산소만 하기보다 근력운동을 함께 해야 체형 변화와 유지가 더 잘 됩니다.");
-}
-
-function interpretVisceralFat(value: number): MetricInsight {
-  if (!value) return neutralInsight("데이터 확인", "내장지방 수치가 비어 있어 해석을 생략했습니다.");
-  if (value <= 9) return positiveInsight("안정", "내장지방은 비교적 안정 범위입니다.", "현재 습관을 유지하면서 전체 체성분 균형을 잡으면 됩니다.");
-  if (value <= 12) return cautionInsight("주의", "내장지방 관리가 필요한 구간입니다.", "수면, 식사 시간, 유산소 습관도 함께 점검하는 것이 좋습니다.");
-  return cautionInsight("관리 필요", "생활습관 교정 우선순위가 높습니다.", "식단과 활동량을 동시에 조정하면서 장기적으로 줄여야 하는 수치입니다.");
-}
-
-function buildPersonalMetricSummaries(metrics: Record<string, string>, context: PersonalContext): string[] {
-  const bodyFat = toNumber(metrics.body_fat_percent);
-  const skeletalMuscle = toNumber(metrics.skeletal_muscle_kg);
-  const bmi = toNumber(metrics.bmi);
-  const visceralFat = toNumber(metrics.visceral_fat_level);
-
+function buildPersonalMetricSummaries(metrics: Record<string, string>, assessment: InbodyAssessment | null | undefined): string[] {
+  const rows: Array<[string, string, string]> = [
+    ["body_fat_percent", "체지방률", "%"],
+    ["skeletal_muscle_kg", "골격근량", "kg"],
+    ["bmi", "BMI", ""],
+    ["visceral_fat_level", "내장지방 레벨", ""],
+  ];
   const lines: string[] = [];
-  if (bodyFat > 0) {
-    const insight = interpretBodyFatWithContext(bodyFat, context);
-    lines.push(`체지방률 ${bodyFat}%: ${insight.headline} ${insight.description}`);
-  }
-  if (skeletalMuscle > 0) {
-    const insight = interpretSkeletalMuscleWithContext(skeletalMuscle, context);
-    lines.push(`골격근량 ${skeletalMuscle}kg: ${insight.headline} ${insight.description}`);
-  }
-  if (bmi > 0) {
-    const insight = interpretBmiWithContext(bmi, context);
-    lines.push(`BMI ${bmi}: ${insight.headline} ${insight.description}`);
-  }
-  if (visceralFat > 0) {
-    const insight = interpretVisceralFatWithContext(visceralFat, context);
-    lines.push(`내장지방 레벨 ${visceralFat}: ${insight.headline} ${insight.description}`);
+  for (const [key, label, unit] of rows) {
+    const value = toNumber(metrics[key]);
+    if (value > 0) {
+      const insight = insightFor(key, assessment);
+      lines.push(`${label} ${value}${unit}: ${insight.headline} ${insight.description}`);
+    }
   }
   return lines;
 }
 
-function interpretSkeletalMuscleWithContext(value: number, context: PersonalContext): MetricInsight {
-  if (!value) return neutralInsight("데이터 확인", "골격근량 수치가 없어 개인 기준 해석을 생략했습니다.");
-  if (context.heightCm <= 0) {
-    if (value < 18) return cautionInsight("주의", "골격근량이 낮은 편입니다.", "주 2~3회 근력운동과 단백질 섭취를 먼저 고정하세요.");
-    if (value < 24) return cautionInsight("보완", "골격근량이 보통 범위입니다.", "전신 근력 루틴 강도를 조금씩 높이면 개선 효과가 큽니다.");
-    return positiveInsight("좋음", "골격근량이 양호한 편입니다.", "현재 근력 루틴을 유지하며 체지방 관리에 집중하세요.");
-  }
+/**
+ * 칸 하나의 해석 문구. 어느 구간인지는 서버 판단(assessment.bands)이 정하고 여기는 문구만 고른다 — 경계값을 두지 않는다.
+ */
+function insightFor(key: string, assessment: InbodyAssessment | null | undefined): MetricInsight {
+  const band: ServerBand = assessment?.bands?.[key] ?? "UNKNOWN";
+  if (band === "UNKNOWN") return neutralInsight("데이터 확인", "수치가 없어 해석을 생략했습니다.");
 
-  const heightM = context.heightCm / 100;
-  const smi = value / (heightM * heightM);
-  const threshold = getSkeletalMuscleThreshold(context.gender, context.age);
-  if (smi < threshold.low) {
-    return cautionInsight("주의", `키 대비 골격근량이 낮은 편입니다 (SMI ${round1(smi)}).`, "하체·등 중심 근력운동과 단백질 섭취를 우선 강화하세요.");
+  if (key === "skeletal_muscle_kg") {
+    if (band === "WATCH") return cautionInsight("주의", "키 대비 골격근량이 낮은 편입니다.", "하체·등 중심 근력운동과 단백질 섭취를 먼저 고정하세요.");
+    if (band === "MID") return cautionInsight("보완", "골격근량이 보통 범위입니다.", "주 2~3회 전신 근력 루틴으로 근육량을 조금씩 올려 보세요.");
+    return positiveInsight("좋음", "골격근량이 양호합니다.", "현재 루틴을 유지하며 체지방·근육 균형을 살펴보세요.");
   }
-  if (smi < threshold.good) {
-    return cautionInsight("보완", `키 대비 골격근량이 보통 범위입니다 (SMI ${round1(smi)}).`, "주 2~3회 전신 근력 루틴으로 근육량을 소폭 올리면 좋습니다.");
+  if (key === "bmi") {
+    const zone = assessment?.bmiZone;
+    if (zone === "LOW") return cautionInsight("주의", "BMI가 낮은 편입니다.", "감량보다 근력운동과 충분한 영양 섭취를 우선하세요.");
+    if (zone === "OVER") return cautionInsight("주의", "BMI가 경계 범위입니다.", "간식·야식 조정과 주간 활동량 증가로 개선할 수 있습니다.");
+    if (zone === "HIGH") return cautionInsight("관리 필요", "BMI가 높은 범위입니다.", "급격한 감량보다 4~8주 단위로 꾸준히 관리하세요.");
+    return positiveInsight("좋음", "BMI가 정상 범위입니다.", "현재 생활 패턴을 유지하며 체지방률·근육량을 함께 관리하세요.");
   }
-  return positiveInsight("좋음", `키 대비 골격근량이 양호합니다 (SMI ${round1(smi)}).`, "현재 루틴을 유지하고 체지방·근육 균형 조정에 집중하세요.");
-}
-
-function interpretBmiWithContext(value: number, context: PersonalContext): MetricInsight {
-  if (!value) return neutralInsight("데이터 확인", "BMI 수치가 없어 개인 기준 해석을 생략했습니다.");
-  if (!context.age) return interpretBmi(value);
-
-  const threshold = getBmiThreshold(context.age);
-  if (value < threshold.normalLow) {
-    return cautionInsight("주의", "BMI가 낮은 편입니다.", "감량보다 근력운동과 충분한 영양 섭취를 우선하세요.");
+  if (key === "body_fat_percent") {
+    if (band === "GOOD") return positiveInsight("좋음", "체지방률이 양호합니다.", "근력운동 비중을 유지하고 식단 균형 점검에 집중하세요.");
+    if (band === "MID") return cautionInsight("주의", "체지방률이 경계 범위입니다.", "식사 리듬과 주간 활동량 조정이 필요합니다.");
+    // 서버가 감량을 권하지 않는 경우(저체중 등)에는 줄이라는 말을 하지 않는다
+    return assessment?.fatLossAdvised
+      ? cautionInsight("관리 필요", "체지방률이 높은 범위입니다.", "유산소와 근력운동을 함께 하며 천천히 줄여 보세요.")
+      : cautionInsight("관리 필요", "체지방률이 높은 범위입니다.", "줄이기보다 근력운동으로 몸 구성을 바꾸는 것이 먼저예요.");
   }
-  if (value < threshold.normalHigh) {
-    return positiveInsight("좋음", "BMI가 개인 기준 정상 범위입니다.", "현재 생활 패턴을 유지하며 체지방률·근육량을 함께 관리하세요.");
-  }
-  if (value < threshold.cautionHigh) {
-    return cautionInsight("주의", "BMI가 경계 범위입니다.", "간식·야식 조정과 주간 유산소 증가로 개선할 수 있습니다.");
-  }
-  return cautionInsight("관리 필요", "BMI가 높은 범위입니다.", "급격한 감량보다 4~8주 단위 체지방 감량 루틴을 유지하세요.");
-}
-
-function interpretBodyFatWithContext(value: number, context: PersonalContext): MetricInsight {
-  if (!value) return neutralInsight("데이터 확인", "체지방률 수치가 없어 개인 기준 해석을 생략했습니다.");
-  if (!context.gender && !context.age) return interpretBodyFat(value);
-
-  const threshold = getBodyFatThreshold(context.gender, context.age);
-  if (value <= threshold.good) {
-    return positiveInsight("좋음", "체지방률이 개인 기준 양호합니다.", "근력운동 비중을 유지하고 식단 균형 점검에 집중하세요.");
-  }
-  if (value <= threshold.caution) {
-    return cautionInsight("주의", "체지방률이 경계 범위입니다.", "탄수화물 섭취 타이밍과 주간 활동량 조정이 필요합니다.");
-  }
-  return cautionInsight("관리 필요", "체지방률이 높은 범위입니다.", "유산소+근력 병행 루틴과 칼로리 적자를 함께 유지하세요.");
-}
-
-function interpretVisceralFatWithContext(value: number, context: PersonalContext): MetricInsight {
-  if (!value) return neutralInsight("데이터 확인", "내장지방 수치가 없어 개인 기준 해석을 생략했습니다.");
-  if (!context.gender && !context.age) return interpretVisceralFat(value);
-
-  const threshold = getVisceralFatThreshold(context.gender, context.age);
-  if (value <= threshold.stableMax) {
-    return positiveInsight("안정", "내장지방이 개인 기준 안정 범위입니다.", "현재 수면/식습관 리듬을 유지하면 장기 관리에 유리합니다.");
-  }
-  if (value <= threshold.cautionMax) {
-    return cautionInsight("주의", "내장지방 관리가 필요한 구간입니다.", "야식/음주 빈도 조정과 식후 유산소를 추가하세요.");
-  }
-  return cautionInsight("관리 필요", "내장지방이 높은 범위입니다.", "식단과 운동을 동시에 조정해 4주 단위로 추적 관리하세요.");
+  if (band === "GOOD") return positiveInsight("안정", "내장지방이 안정 범위입니다.", "현재 수면·식습관 리듬을 유지하면 장기 관리에 유리합니다.");
+  if (band === "MID") return cautionInsight("주의", "내장지방 관리가 필요한 구간입니다.", "야식·음주 빈도 조정과 식후 걷기를 추가하세요.");
+  return cautionInsight("관리 필요", "내장지방이 높은 범위입니다.", "식단과 운동을 함께 조정해 4주 단위로 추적 관리하세요.");
 }
 
 function positiveInsight(badge: string, headline: string, description: string): MetricInsight {
@@ -1998,30 +1904,6 @@ function cautionInsight(badge: string, headline: string, description: string): M
 
 function neutralInsight(headline: string, description: string): MetricInsight {
   return { badge: "확인 필요", headline, description, toneClass: "bg-steel-700 text-chalk" };
-}
-
-function beginnerStateTitle(bodyFatPercent: number, bmi: number) {
-  if (bodyFatPercent >= 28 || bmi >= 25) return "감량 중심으로 보면 이해하기 쉬운 상태";
-  if (bodyFatPercent >= 20) return "체형 개선과 감량을 함께 보기 좋은 상태";
-  return "체중 유지보다 체성분 개선을 보기 좋은 상태";
-}
-
-function beginnerStateDescription(bodyFatPercent: number, bmi: number) {
-  if (bodyFatPercent >= 28 || bmi >= 25) return "체중 자체보다 체지방을 꾸준히 낮추는 방향으로 읽는 것이 좋습니다.";
-  if (bodyFatPercent >= 20) return "지방을 조금씩 줄이면서 근육량을 지키는 방향이 이해하기 쉽습니다.";
-  return "숫자를 크게 줄이기보다 근육량과 라인 개선에 더 집중하면 됩니다.";
-}
-
-function primaryFocusTitle(bodyFatPercent: number, muscle: number) {
-  if (bodyFatPercent >= 28) return "체지방 감량을 먼저 보는 것이 좋습니다.";
-  if (muscle > 0 && muscle < 18) return "근육량 확보를 같이 보는 것이 좋습니다.";
-  return "현재 루틴을 안정적으로 유지하며 미세 조정하면 됩니다.";
-}
-
-function primaryFocusDescription(bodyFatPercent: number, muscle: number) {
-  if (bodyFatPercent >= 28) return "지방 감량이 우선이지만, 근력운동을 함께 해야 몸매 변화와 요요 방지에 도움이 됩니다.";
-  if (muscle > 0 && muscle < 18) return "먹는 양을 너무 줄이지 말고, 하체·등·전신 위주 근력운동으로 기본 근육량을 올리는 쪽이 좋습니다.";
-  return "극단적인 감량보다는 주차별 목표를 지키면서 컨디션과 자세를 꾸준히 점검하는 것이 효율적입니다.";
 }
 
 function buildDomain(values: number[], padding: number): [number, number] {

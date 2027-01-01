@@ -1,10 +1,25 @@
 // 인바디 판정 — 상담 결과의 핵심 4칸(골격근량 · 체지방률 · BMI · 내장지방)을 "좋음 · 보통 · 다음 목표"로 읽고,
 // 인바디 점수(없으면 네 칸의 합)로 "오늘 올린 원판"(5 · 10 · 15 · 20 · 25kg)을 정한다.
-// 체성분은 건강 정보라 낮은 쪽도 "패배"가 아니라 출발선으로 부른다. 기준값은 InbodyConsult 의 개인 기준 해석과 같다
-// (성별 · 나이 · 키 보정). 화면은 components/inbody/InbodyVerdict.tsx.
+// 체성분은 건강 정보라 낮은 쪽도 "패배"가 아니라 출발선으로 부른다.
+// 칸별 구간은 서버가 정한다(#102, 백엔드 InbodyAssessor · 경계값 InbodyThresholds) — 여기에 경계값을 두지 않는다.
+// 화면은 components/inbody/InbodyVerdict.tsx.
 
-export type VerdictGender = "MALE" | "FEMALE" | "";
-export type VerdictContext = { gender: VerdictGender; age: number; heightCm: number };
+/** 서버가 준 칸별 구간 */
+export type ServerBand = "GOOD" | "MID" | "WATCH" | "UNKNOWN";
+export type BmiZone = "LOW" | "NORMAL" | "OVER" | "HIGH" | "UNKNOWN";
+export type Labeled = { code: string; label: string };
+
+/** 상담 응답의 assessment — 서버가 숫자로 내린 판단 */
+export type InbodyAssessment = {
+  status: "ASSESSED" | "PARTIAL" | "HELD" | string;
+  /** 키: skeletal_muscle_kg · body_fat_percent · bmi · visceral_fat_level */
+  bands: Record<string, ServerBand>;
+  bmiZone: BmiZone;
+  bodyType: Labeled | null;
+  priorities: Labeled[];
+  warnings: Labeled[];
+  fatLossAdvised: boolean;
+};
 
 export type StatStatus = "good" | "mid" | "watch" | "none";
 
@@ -53,76 +68,12 @@ export const toNum = (raw: string | number | null | undefined): number | null =>
   return Number.isFinite(n) && n > 0 ? n : null;
 };
 
-// ---- 기준값 (InbodyConsult.tsx 의 개인 기준 해석도 이걸 쓴다) ----
+const BAND_STATUS: Record<ServerBand, StatStatus> = { GOOD: "good", MID: "mid", WATCH: "watch", UNKNOWN: "none" };
 
-export function getBodyFatThreshold(gender: VerdictGender, age: number) {
-  let good = gender === "FEMALE" ? 28 : 20;
-  let caution = gender === "FEMALE" ? 33 : 25;
-  if (age >= 40 && age < 60) {
-    good += 1;
-    caution += 1;
-  } else if (age >= 60) {
-    good += 2;
-    caution += 2;
-  }
-  return { good, caution };
-}
-
-export function getBmiThreshold(age: number) {
-  const normalHigh = age >= 60 ? 24 : 23;
-  const cautionHigh = age >= 60 ? 26 : 25;
-  return { normalLow: 18.5, normalHigh, cautionHigh };
-}
-
-export function getVisceralFatThreshold(gender: VerdictGender, age: number) {
-  let stableMax = gender === "FEMALE" ? 8 : 9;
-  let cautionMax = gender === "FEMALE" ? 11 : 12;
-  if (age >= 60) {
-    stableMax += 1;
-    cautionMax += 1;
-  }
-  return { stableMax, cautionMax };
-}
-
-export function getSkeletalMuscleThreshold(gender: VerdictGender, age: number) {
-  const isFemale = gender === "FEMALE";
-  const low = isFemale ? (age >= 60 ? 6 : 6.4) : age >= 60 ? 7.3 : 7.8;
-  const good = isFemale ? (age >= 60 ? 7.1 : 7.6) : age >= 60 ? 8.6 : 9.2;
-  return { low, good };
-}
-
-// ---- 칸별 판정 ----
-
-export function muscleStatus(kg: number | null, ctx: VerdictContext): StatStatus {
-  if (kg === null) return "none";
-  if (ctx.heightCm <= 0) return kg < 18 ? "watch" : kg < 24 ? "mid" : "good";
-  const m = ctx.heightCm / 100;
-  const smi = kg / (m * m);
-  const t = getSkeletalMuscleThreshold(ctx.gender, ctx.age);
-  return smi < t.low ? "watch" : smi < t.good ? "mid" : "good";
-}
-
-export function bodyFatStatus(pct: number | null, ctx: VerdictContext): StatStatus {
-  if (pct === null) return "none";
-  if (!ctx.gender && !ctx.age) return pct < 20 ? "good" : pct < 28 ? "mid" : "watch";
-  const t = getBodyFatThreshold(ctx.gender, ctx.age);
-  return pct <= t.good ? "good" : pct <= t.caution ? "mid" : "watch";
-}
-
-export function bmiStatus(bmi: number | null, ctx: VerdictContext): StatStatus {
-  if (bmi === null) return "none";
-  const t = getBmiThreshold(ctx.age);
-  if (bmi < t.normalLow) return "mid";
-  if (bmi < t.normalHigh) return "good";
-  if (bmi < t.cautionHigh) return "mid";
-  return "watch";
-}
-
-export function visceralStatus(level: number | null, ctx: VerdictContext): StatStatus {
-  if (level === null) return "none";
-  if (!ctx.gender && !ctx.age) return level <= 9 ? "good" : level <= 12 ? "mid" : "watch";
-  const t = getVisceralFatThreshold(ctx.gender, ctx.age);
-  return level <= t.stableMax ? "good" : level <= t.cautionMax ? "mid" : "watch";
+/** 서버 구간 → 칩 상태. 서버가 구간을 주지 않았으면(예전 응답) 미입력으로 둔다 */
+export function statusOf(bands: Record<string, ServerBand> | null | undefined, key: string): StatStatus {
+  const band = bands?.[key];
+  return band ? BAND_STATUS[band] ?? "none" : "none";
 }
 
 /** 인바디 점수 → 원판. 70 미만은 출발선, 85 이상은 강철 */
@@ -151,13 +102,14 @@ type BuildInput = {
   metrics: Record<string, string | number | null | undefined>;
   confidence: number;
   reviewRequired: boolean;
-  context: VerdictContext;
+  /** 서버 판단의 칸별 구간(assessment.bands) */
+  bands: Record<string, ServerBand> | null | undefined;
 };
 
 /** 신뢰도가 이보다 낮으면 판정을 찍지 않고 숫자 확인부터 */
 export const HOLD_BELOW_CONFIDENCE = 60;
 
-export function buildInbodyVerdict({ metrics, confidence, reviewRequired, context }: BuildInput): InbodyVerdict {
+export function buildInbodyVerdict({ metrics, confidence, reviewRequired, bands }: BuildInput): InbodyVerdict {
   const muscle = toNum(metrics.skeletal_muscle_kg);
   const fat = toNum(metrics.body_fat_percent);
   const bmi = toNum(metrics.bmi);
@@ -175,10 +127,10 @@ export function buildInbodyVerdict({ metrics, confidence, reviewRequired, contex
   });
 
   const stats: VerdictStat[] = [
-    stat("muscle", "골격근량", muscle, "kg", 1, muscleStatus(muscle, context)),
-    stat("fat", "체지방률", fat, "%", 1, bodyFatStatus(fat, context)),
-    stat("bmi", "BMI", bmi, "", 1, bmiStatus(bmi, context)),
-    stat("visceral", "내장지방", visceral, "Lv", 0, visceralStatus(visceral, context)),
+    stat("muscle", "골격근량", muscle, "kg", 1, statusOf(bands, "skeletal_muscle_kg")),
+    stat("fat", "체지방률", fat, "%", 1, statusOf(bands, "body_fat_percent")),
+    stat("bmi", "BMI", bmi, "", 1, statusOf(bands, "bmi")),
+    stat("visceral", "내장지방", visceral, "Lv", 0, statusOf(bands, "visceral_fat_level")),
   ];
 
   const knownCount = stats.filter((s) => s.status !== "none").length;

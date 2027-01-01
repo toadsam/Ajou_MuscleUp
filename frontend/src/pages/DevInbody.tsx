@@ -3,7 +3,7 @@ import { useState } from "react";
 import InbodyVerdict from "../components/inbody/InbodyVerdict";
 import type { StageCharacter } from "../components/workout/LiftStage";
 import { defaultGrowthParams } from "../components/avatar/types";
-import { buildInbodyVerdict, type VerdictContext } from "../lib/inbodyVerdict";
+import { buildInbodyVerdict, type ServerBand } from "../lib/inbodyVerdict";
 
 const CHARACTER: StageCharacter = {
   avatarSeed: "dev-inbody",
@@ -13,15 +13,20 @@ const CHARACTER: StageCharacter = {
   growthParams: { ...defaultGrowthParams, muscularityNormalized: 0.6, shoulderGrowth: 0.6 },
 };
 
-const MALE_24: VerdictContext = { gender: "MALE", age: 24, heightCm: 176 };
-const FEMALE_22: VerdictContext = { gender: "FEMALE", age: 22, heightCm: 163 };
+// 칸별 구간은 서버(InbodyAssessor)가 정한다. 여기 값은 그 규칙으로 계산해 적어 둔 것(근육 · 체지방 · BMI · 내장지방 순).
+const bands = (muscle: ServerBand, fat: ServerBand, bmi: ServerBand, visceral: ServerBand): Record<string, ServerBand> => ({
+  skeletal_muscle_kg: muscle,
+  body_fat_percent: fat,
+  bmi,
+  visceral_fat_level: visceral,
+});
 
 type Case = {
   label: string;
   metrics: Record<string, string>;
   confidence: number;
   reviewRequired: boolean;
-  context: VerdictContext;
+  bands: Record<string, ServerBand> | null;
   character?: StageCharacter | null;
 };
 
@@ -31,21 +36,21 @@ const CASES: Case[] = [
     metrics: { inbody_score: "78", skeletal_muscle_kg: "33.2", body_fat_percent: "18.4", bmi: "23.1", visceral_fat_level: "6", weight_kg: "71.5" },
     confidence: 92,
     reviewRequired: false,
-    context: MALE_24,
+    bands: bands("GOOD", "GOOD", "MID", "GOOD"),
   },
   {
-    label: "강철 — 점수 88, 네 칸 모두 좋음",
+    label: "강철 — 점수 88, BMI 만 보통(24.0)",
     metrics: { inbody_score: "88", skeletal_muscle_kg: "38.0", body_fat_percent: "12.1", bmi: "24.0", visceral_fat_level: "4" },
     confidence: 96,
     reviewRequired: false,
-    context: MALE_24,
+    bands: bands("GOOD", "GOOD", "MID", "GOOD"),
   },
   {
     label: "출발선 — 점수 64, 체지방 31% (수치심 안 주는지)",
     metrics: { inbody_score: "64", skeletal_muscle_kg: "26.5", body_fat_percent: "31.0", bmi: "27.2", visceral_fat_level: "13" },
     confidence: 90,
     reviewRequired: false,
-    context: MALE_24,
+    bands: bands("MID", "WATCH", "WATCH", "WATCH"),
     character: { ...CHARACTER, avatarSeed: "dev-inbody-start", tier: "BRONZE", evolutionStage: 1, growthParams: { ...defaultGrowthParams, muscularityNormalized: 0.2 } },
   },
   {
@@ -53,7 +58,7 @@ const CASES: Case[] = [
     metrics: { skeletal_muscle_kg: "21.8", body_fat_percent: "30.0", bmi: "21.0", visceral_fat_level: "9" },
     confidence: 100,
     reviewRequired: false,
-    context: FEMALE_22,
+    bands: bands("GOOD", "MID", "GOOD", "MID"),
     character: { ...CHARACTER, avatarSeed: "dev-inbody-f", gender: "FEMALE", tier: "SILVER" },
   },
   {
@@ -61,14 +66,14 @@ const CASES: Case[] = [
     metrics: { inbody_score: "81", skeletal_muscle_kg: "3.2", body_fat_percent: "18.4", bmi: "23.1", visceral_fat_level: "6" },
     confidence: 71,
     reviewRequired: true,
-    context: MALE_24,
+    bands: bands("WATCH", "GOOD", "MID", "GOOD"),
   },
   {
     label: "보류 — 체중만 있음 · 캐릭터 없음",
     metrics: { weight_kg: "70" },
     confidence: 100,
     reviewRequired: false,
-    context: { gender: "", age: 0, heightCm: 0 },
+    bands: null,
     character: null,
   },
 ];
@@ -83,7 +88,7 @@ export default function DevInbody() {
       </header>
       <div className="grid gap-6 md:grid-cols-2">
         {CASES.map((c, i) => {
-          const verdict = buildInbodyVerdict({ metrics: c.metrics, confidence: c.confidence, reviewRequired: c.reviewRequired, context: c.context });
+          const verdict = buildInbodyVerdict({ metrics: c.metrics, confidence: c.confidence, reviewRequired: c.reviewRequired, bands: c.bands });
           const character = c.character === undefined ? CHARACTER : c.character;
           return (
             <section key={c.label} className="space-y-2">
