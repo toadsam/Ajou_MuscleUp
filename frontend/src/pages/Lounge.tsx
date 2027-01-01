@@ -153,9 +153,9 @@ export default function Lounge() {
       // 다시 붙었으면 있던 자리를 알려 준다(서버는 새로 들어온 사람을 입구에 세운다)
       if (lastPos.current) socket.emit("player:move", lastPos.current);
     });
-    // 전체 목록은 입장 · 퇴장 때만, 위치는 움직인 사람만 100ms 마다 묶어서 온다
+    // 전체 목록은 내가 들어올 때 한 번, 위치는 움직인 사람만 100ms 마다 묶어서 온다
     socket.on("lounge:players", (payload: { players?: ServerPlayer[] }) => setPlayers(payload?.players ?? []));
-    // 한 사람분만 오는 입장 · 퇴장 소식(#86). 서버가 전체 목록 대신 이걸 보내기 전에 받는 쪽부터 넣어 둔다
+    // 남의 입장 · 퇴장은 한 사람분만 온다(#86)
     socket.on("lounge:joined", (payload: { player?: ServerPlayer }) => {
       const p = payload?.player;
       if (!p?.socketId) return;

@@ -180,11 +180,6 @@ const extrasFromPayload = (payload: any): ClientExtras => {
 };
 
 // ── broadcasting ────────────────────────────────────────────────────────────
-/** full list of one room: only on join / leave / profile change */
-const broadcastPlayers = (roomKey: string) => {
-  io.to(socketRoomOf(roomKey)).emit("lounge:players", { players: listPlayers(roomKey) });
-};
-
 /** positions: only players that moved, at most every MOVES_BROADCAST_MS, each room separately */
 setInterval(() => {
   for (const [roomKey, moves] of takeMovesByRoom()) {
@@ -277,7 +272,9 @@ io.on("connection", (socket) => {
     const player = addPlayer(socket.id, roomKey, profile, extrasFromPayload(payload));
     socket.join(roomName);
     console.log(`[lounge] join ${player.id} room=${roomKey} level=${player.level} tier=${player.tier}`);
-    broadcastPlayers(roomKey);
+    // 새로 온 사람에게만 전체 목록, 먼저 있던 사람들에게는 이 한 사람분만 (#86)
+    socket.emit("lounge:players", { players: listPlayers(roomKey) });
+    socket.to(roomName).emit("lounge:joined", { player });
     socket.emit("lounge:welcome", { mapSize, room: roomKey, roomName: roomLabel });
   });
 
@@ -319,7 +316,7 @@ io.on("connection", (socket) => {
 
   socket.on("disconnect", () => {
     const leftRoom = removePlayer(socket.id);
-    if (leftRoom) broadcastPlayers(leftRoom);
+    if (leftRoom) io.to(socketRoomOf(leftRoom)).emit("lounge:left", { socketId: socket.id });
   });
 });
 

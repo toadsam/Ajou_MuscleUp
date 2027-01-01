@@ -9,7 +9,7 @@
  * lounge-ramp.mjs 와 다른 점은 세는 방법뿐이다. 가짜 접속자의 행동은 같다
  * (전원이 0.2초마다 player:move, 0.5초마다 ping:check).
  *   1) 맨 먼저 접속한 한 명이 전원이 든 목록을 받을 때까지 기다린다(최대 120초)
- *   2) 그때까지 받은 목록 수 · 바이트를 [입장 몰림]으로 적는다
+ *   2) 그때까지 받은 목록 수 · 한 사람분 소식(lounge:joined) 수 · 바이트를 [입장 몰림]으로 적는다
  *   3) 그 뒤 --seconds 동안의 ping 왕복 · lounge:moves 를 [움직임]으로 적는다
  *
  * "서버가 보낸 양"은 한 명이 받은 양 × 접속 수다. 그 한 명은 맨 먼저 접속해서
@@ -131,7 +131,7 @@ async function sampleProcess(pid) {
 async function runStep(count) {
   const sockets = []; const rtts = [];
   let measuring = false, lastListSize = 0;
-  const join = { lists: 0, bytes: 0 };
+  const join = { lists: 0, bytes: 0, deltas: 0 };
   const win = { moves: 0, moveBytes: 0, moveEntries: 0, lists: 0, listBytes: 0 };
   // 탐침: 1번 접속자가 보낸 이동이 0번 접속자에게 도착하기까지 걸린 시간.
   // 서버는 한 묶음에 그 사람의 마지막 위치만 싣는다. 그래서 "그 묶음을 기다리던 이동 중 가장 먼저 보낸 것"부터 잰다
@@ -150,6 +150,12 @@ async function runStep(count) {
           const size = Buffer.byteLength(JSON.stringify(payload));
           lastListSize = payload && payload.players ? payload.players.length : 0;
           if (measuring) { win.lists += 1; win.listBytes += size; } else { join.lists += 1; join.bytes += size; }
+        });
+        // 2027-01-01(#86)부터 남의 입장은 한 사람분(lounge:joined)으로 온다. 명단 크기는 여기서 하나씩 는다
+        s.on("lounge:joined", (payload) => {
+          const size = Buffer.byteLength(JSON.stringify(payload));
+          lastListSize += 1;
+          if (measuring) { win.lists += 1; win.listBytes += size; } else { join.deltas += 1; join.bytes += size; }
         });
         s.on("lounge:moves", (payload) => {
           if (!measuring) return;
@@ -200,7 +206,7 @@ async function runStep(count) {
   const sorted = [...rtts].sort((a, b) => a - b);
   return {
     count, settled: settled ? 1 : 0, joinSec,
-    joinLists: join.lists, joinMBperClient: join.bytes / 1048576, joinMBserver: (join.bytes * count) / 1048576,
+    joinLists: join.lists, joinDeltas: join.deltas, joinMBperClient: join.bytes / 1048576, joinMBserver: (join.bytes * count) / 1048576,
     p50: percentile(sorted, 0.5), p95: percentile(sorted, 0.95), samples: sorted.length,
     movesPerSec: win.moves / elapsed, entriesPerMove: win.moves ? win.moveEntries / win.moves : NaN,
     bytesPerEntry: win.moveEntries ? win.moveBytes / win.moveEntries : NaN,
@@ -239,8 +245,8 @@ if (MOVE_MS) {
   for (const r of rows) console.log("  " + String(r.count).padStart(31) + f1(r.movesPerSec).padStart(8) + f1(r.probeUpdatesPerSec).padStart(14) + (f1(r.probeDelayP50) + "ms").padStart(13) + (f1(r.probeDelayP95) + "ms").padStart(13) + (f1(r.moveKBsClient) + "KB/s").padStart(11) + (f1(r.moveMBsServer) + "MB/s").padStart(11) + (f1(r.p95) + "ms").padStart(9) + (f1(r.cpuPct) + "%").padStart(8));
 }
 console.log("");
-console.log("// [입장 몰림]    명  걸린시간  전원입장  한명이 받은 목록  한명이 받은 양  서버가 보낸 양(×명)");
-for (const r of rows) console.log("  " + String(r.count).padStart(14) + (f1(r.joinSec) + "초").padStart(9) + (r.settled >= 1 ? "예" : "아니오").padStart(8) + (String(Math.round(r.joinLists)) + "번").padStart(15) + (f1(r.joinMBperClient) + "MB").padStart(15) + (f1(r.joinMBserver) + "MB").padStart(16));
+console.log("// [입장 몰림]    명  걸린시간  전원입장  한명이 받은 목록  한사람분 소식  한명이 받은 양  서버가 보낸 양(×명)");
+for (const r of rows) console.log("  " + String(r.count).padStart(14) + (f1(r.joinSec) + "초").padStart(9) + (r.settled >= 1 ? "예" : "아니오").padStart(8) + (String(Math.round(r.joinLists)) + "번").padStart(15) + (String(Math.round(r.joinDeltas)) + "번").padStart(13) + (f1(r.joinMBperClient) + "MB").padStart(15) + (f1(r.joinMBserver) + "MB").padStart(16));
 const keys = Object.keys(rows[0]);
 writeFileSync(OUT, [keys.join(","), ...rows.map((r) => keys.map((k) => (typeof r[k] === "number" ? Number(r[k].toFixed(3)) : r[k])).join(","))].join("\n") + "\n");
 console.log("");

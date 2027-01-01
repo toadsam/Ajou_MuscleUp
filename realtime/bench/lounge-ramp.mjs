@@ -173,6 +173,14 @@ async function runStep(count) {
         });
       }
 
+      // 남의 입장은 2027-01-01(#86)부터 한 사람분(lounge:joined)으로 온다. 브로드캐스트 수 · 바이트에 같이 센다
+      if (i === 0) {
+        s.on("lounge:joined", (payload) => {
+          broadcasts += 1;
+          bytes += Buffer.byteLength(JSON.stringify(payload));
+        });
+      }
+
       // 위치는 2026-10-11 부터 "움직인 사람만" lounge:moves 로 온다(전체 목록은 입장/퇴장 때만).
       if (i === 0) {
         s.on("lounge:moves", (payload) => {
