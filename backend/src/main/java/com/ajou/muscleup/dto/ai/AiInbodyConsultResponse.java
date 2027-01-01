@@ -20,4 +20,6 @@ public class AiInbodyConsultResponse {
     private boolean reviewRequired;
     private List<String> warnings;
     private String sourceType;
+    /** 서버가 숫자로 내린 판단(#102). 화면의 칸별 구간 · 몸 유형 · 먼저 할 일은 여기서 온다 */
+    private InbodyAssessmentResponse assessment;
 }

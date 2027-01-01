@@ -28,7 +28,7 @@ public final class InbodyAssessor {
     public static final String VISCERAL = "visceral_fat_level";
 
     /** 이 나이 미만은 어른 기준으로 판단하지 않는다 */
-    static final int ADULT_AGE = 19;
+    public static final int ADULT_AGE = 19;
     /** 체지방량(kg)이 체중 × 체지방률과 이만큼 넘게 다르면 맞지 않는 숫자로 본다 */
     static final double FAT_KG_TOLERANCE = 2.0;
     /** 적힌 BMI 가 키 · 체중으로 계산한 값과 이만큼 넘게 다르면 맞지 않는 숫자로 본다 */

@@ -6,6 +6,8 @@ import com.ajou.muscleup.service.AiChatHistoryService;
 import com.ajou.muscleup.security.RateLimiter;
 import com.ajou.muscleup.service.AiService;
 import com.ajou.muscleup.service.InbodyReadStatService;
+import com.ajou.muscleup.service.inbody.InbodyAssessment;
+import com.ajou.muscleup.service.inbody.InbodyAssessor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -161,6 +163,7 @@ public class AiController {
         }
         // 파일 검사가 먼저다 — 빈 파일 · 큰 파일로 거절된 요청이 하루 한도를 쓰지 않게(#100)
         String sourceType = requireInbodyFile(file);
+        requireAdult(age);
         checkAiQuota(userEmail);
 
         ProcessedInbodyFile processed = preprocess(file, sourceType);
@@ -184,7 +187,10 @@ public class AiController {
         );
 
         String goalSource = (goal == null || goal.isBlank()) ? "AUTO" : "USER";
-        return ResponseEntity.ok(toInbodyResponse(result, goalSource, sourceType));
+        @SuppressWarnings("unchecked")
+        Map<String, String> readMetrics = (Map<String, String>) result.getOrDefault("metrics", Map.of());
+        InbodyAssessment assessment = InbodyAssessor.assess(readMetrics, gender, age, heightCm);
+        return ResponseEntity.ok(toInbodyResponse(result, goalSource, sourceType, assessment));
     }
 
     @PostMapping("/inbody/review-consult")
@@ -196,6 +202,9 @@ public class AiController {
         if (req.getMetrics() == null || req.getMetrics().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "확정 수치가 필요합니다.");
         }
+        // 판단 규칙이 먼저다(#102). 미성년이거나 숫자가 서로 맞지 않으면 AI 를 부르지 않고 돌려보낸다 — 하루 한도도 쓰지 않는다
+        InbodyAssessment assessment = InbodyAssessor.assess(req.getMetrics(), req.getGender(), req.getAge(), req.getHeightCm());
+        requireAssessable(assessment);
         checkAiQuota(userEmail);
 
         Map<String, Object> result = aiService.requestInbodyConsultationFromMetrics(
@@ -223,7 +232,7 @@ public class AiController {
             log.warn("인바디 읽기 집계를 남기지 못했다: {}", e.getClass().getSimpleName());
         }
 
-        return ResponseEntity.ok(toInbodyResponse(result, "USER_CONFIRMED", "confirmed-metrics"));
+        return ResponseEntity.ok(toInbodyResponse(result, "USER_CONFIRMED", "confirmed-metrics", assessment));
     }
 
     @PostMapping("/inbody/report/pdf")
@@ -380,7 +389,32 @@ public class AiController {
         return compact.length() > 120 ? compact.substring(0, 120) : compact;
     }
 
-    private AiInbodyConsultResponse toInbodyResponse(Map<String, Object> result, String goalSource, String sourceType) {
+    /** 만 19세 미만은 상담하지 않는다 — 어른 기준의 감량 권고가 나갈 수 있어서(#102) */
+    private void requireAdult(Integer age) {
+        if (age != null && age < InbodyAssessor.ADULT_AGE) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "만 19세 미만은 인바디 상담을 제공하지 않아요. " + InbodyAssessment.Warning.MINOR_NO_ADULT_STANDARD.message);
+        }
+    }
+
+    /** 판단을 미룬 경우(미성년 · 숫자가 서로 맞지 않음 · 숫자 부족)에는 상담하지 않고 이유를 돌려준다 */
+    private void requireAssessable(InbodyAssessment assessment) {
+        if (assessment.status() == InbodyAssessment.Status.MINOR) {
+            requireAdult(0);
+        }
+        if (assessment.status() == InbodyAssessment.Status.HELD) {
+            // 화면은 120자까지의 한국어 문장만 그대로 보여 준다(lib/httpError.ts) — 길어지면 첫 이유만
+            String reason = assessment.warnings().stream().map(w -> w.message)
+                    .collect(java.util.stream.Collectors.joining(" "));
+            if (reason.length() > 120) {
+                reason = assessment.warnings().get(0).message;
+            }
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, reason);
+        }
+    }
+
+    private AiInbodyConsultResponse toInbodyResponse(
+            Map<String, Object> result, String goalSource, String sourceType, InbodyAssessment assessment) {
         @SuppressWarnings("unchecked")
         Map<String, String> metrics = (Map<String, String>) result.getOrDefault("metrics", Map.of());
         @SuppressWarnings("unchecked")
@@ -407,7 +441,8 @@ public class AiController {
                 confidence,
                 confidence < 80,
                 warnings,
-                sourceType
+                sourceType,
+                InbodyAssessmentResponse.from(assessment)
         );
     }
 
