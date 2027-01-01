@@ -86,6 +86,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/ping
 - **백엔드 테스트는 Docker 를 켜고 돌린다**: `backend\gradlew.bat -p backend test`. 테스트 DB 는 Testcontainers 가 띄우는 PostgreSQL(운영과 같은 종류)이고,
   `build.gradle` 이 테스트 JVM 의 프로필을 `test` 로 고정해서 이 PC 의 `SPRING_PROFILES_ACTIVE`(mysql/local)에 영향받지 않는다. 같은 테스트가 GitHub Actions(`.github/workflows/backend-test.yml`)에서도 돈다.
   Docker Desktop 이 `AppData\Local\Docker\run` 의 `.sock` 파일을 못 지운다며 멈추면, 끄고 `run` 폴더 이름을 바꾼 뒤 다시 켠다(공장 초기화는 누르지 않는다).
+- **목록 API 를 새로 만들면 `ListQueryCountTest` 에 한 줄 넣는다**: 3줄일 때와 9줄일 때 SQL 횟수가 같아야 한다(N+1, #125). LAZY 연관은 `default_batch_fetch_size=100` 이 묶어 읽지만, 반복문 안에서 저장소를 부르는 코드는 못 줄인다 — 번호를 모아 한 번에 조회한다. 이 값은 운영 · 테스트 설정 파일 양쪽에 있다.
 - **API 문서는 springdoc 이 컨트롤러에서 만든다**(`/swagger-ui/index.html`, `/v3/api-docs`). 기본은 꺼짐이고 `local` 프로필에서만 켜진다(`application.properties`) — 운영에서 켜지 않는다. 공통 머리말은 `config/OpenApiConfig`.
 - **테스트는 운영용 `application.properties` 를 읽지 않는다**: `src/test/resources/application.properties` 가 같은 이름이라 가린다. 그 파일에 넣은 기본값을 테스트로 확인하려면 `ApiDocsToggleTest` 처럼 `spring.config.location=file:src/main/resources/` 를 준다.
 - **소셜 로그인은 `SocialLoginService` 로만 사용자를 찾는다**(공급자 · 회원 번호 → 인증된 이메일 → 새 가입). 이메일 없는 가입은 `…@users.musclehub.invalid`(`emailPlaceholder`) — 메일을 보내지 말고 화면엔 `lib/displayEmail.ts` 로. 카카오는 `KAKAO_*`(서버) · `VITE_KAKAO_REST_KEY`(화면)가 있어야 켜진다.
